@@ -164,7 +164,7 @@
           <button :data-tip="tip" @click="view=v" class="px-3 py-1.5 rounded-md text-xs font-medium transition-all duration-300" :class="view===v?'bg-sky-500 text-white shadow':'text-stone-400 hover:text-white'" x-text="l"></button>
         </template>
       </div>
-      <select x-model="pTier" class="dinp !w-auto" aria-label="Preview tier"><option value="GEN">GEN</option><option value="VIP">VIP</option><option value="TABLE">TABLE</option></select>
+      <select x-model="pTier" class="dinp !w-auto" aria-label="Preview tier"><option value="GEN">GEN</option><option value="VIP">VIP</option><option value="TABLE">TABLE</option><option value="COMP-GEN">COMPLIMENTARY · GEN</option><option value="COMP-VIP">COMPLIMENTARY · VIP</option></select>
       <input x-model="pName" class="dinp !w-40" placeholder="Internal note (not printed)" aria-label="Internal note">
     </div>
     <div class="rounded-xl p-4 sm:p-8 min-h-[320px] flex items-center justify-center" style="background-color:#12151b;background-image:radial-gradient(#2a2f3a 1px,transparent 1px);background-size:18px 18px">
@@ -418,6 +418,8 @@
 <option value="GEN">GEN</option>
   <option value="VIP">VIP</option>
   <option value="TABLE">TABLE</option>
+  <option value="COMP-GEN">COMPLIMENTARY · GEN</option>
+  <option value="COMP-VIP">COMPLIMENTARY · VIP</option>
         </select>
       </label>
       <label class="lbl font-medium text-stone-700">Quantity (Batch Count) 
@@ -478,6 +480,8 @@
 <option value="GEN">GEN</option>
   <option value="VIP">VIP</option>
   <option value="TABLE">TABLE</option>
+  <option value="COMP-GEN">COMPLIMENTARY · GEN</option>
+  <option value="COMP-VIP">COMPLIMENTARY · VIP</option>
       </select>
       <select x-model="fStatus" class="inp !w-36 bg-white" aria-label="Filter by status">
         <option value="">All Statuses</option>
@@ -521,7 +525,7 @@
               </td>
               <td class="p-3 font-mono font-semibold text-stone-800"><span x-text="t.number"></span><div x-show="t.tableId" class="text-[10px] font-sans font-medium text-stone-500" x-text="'Table '+t.tableId+' · Seat '+t.seatNo"></div></td>
               <td class="p-3">
-                <span class="px-2.5 py-1 rounded-full text-xs font-bold tracking-wide shadow-2xs" :class="tierClass(t.tier)" x-text="tierLabel(t.tier)"></span>
+                <span class="px-2.5 py-1 rounded-full text-xs font-bold tracking-wide shadow-2xs" :class="tierClass(t)" x-text="tierLabel(t)"></span>
               </td>
               <td class="p-3">
                 <input x-model="t.buyer" @change="patchTicket(t)" placeholder="Optional guest name" aria-label="Attendee name" class="w-40 bg-transparent border-b border-dashed border-stone-300 hover:border-stone-500 focus:border-sky-500 focus:outline-hidden py-1 text-xs">
@@ -564,7 +568,7 @@
   </div>
   <form @submit.prevent="onScan(man,true); man=''" class="card flex gap-2 items-end">
     <label class="lbl flex-1">Manual entry by serial number
-      <input x-model="man" placeholder="e.g. VIP-0012" class="inp mt-1 font-mono" autocapitalize="characters"></label>
+      <input x-model="man" placeholder="e.g. VIP-0012 or COMP-GEN-0001" class="inp mt-1 font-mono" autocapitalize="characters"></label>
     <button class="btn-dark">Check ticket</button>
   </form>
 </section>
@@ -619,7 +623,7 @@ do $$ declare c text; begin
     end if;
   end loop;
 end $$;
-delete from public.tickets where number !~ '^(GEN|VIP|TABLE)-[0-9]{4,}$';
+delete from public.tickets where number !~ '^(GEN|VIP|TABLE)-[0-9]{4,}$' and number !~ '^COMP-(GEN|VIP)-[0-9]{4,}$';
 create index if not exists tickets_created_idx on public.tickets (created_at, number);
 alter table public.tickets enable row level security;
 drop policy if exists "anon full access" on public.tickets;
@@ -748,7 +752,7 @@ begin
   if p_tier not in ('GEN','VIP','TABLE') or p_qty &lt; 1 or p_qty &gt; 5000 then raise exception 'Bad request'; end if;
   if p_tier = 'TABLE' then raise exception 'TABLE tickets are issued from the Table Manager'; end if;
   perform pg_advisory_xact_lock(hashtext('seq_' || p_tier));
-  select coalesce(max(substring(number from '([0-9]+)$')::int), 0) into cur from tickets where tier = p_tier and number ~ '^[A-Z]+-[0-9]+$';
+  select coalesce(max(substring(number from '([0-9]+)$')::int), 0) into cur from tickets where tier = p_tier and number ~ '^(COMP-)?[A-Z]+-[0-9]+[[:>:]]';
   cur := greatest(cur, coalesce((select last from ticket_counters where tier = p_tier), 0));
   insert into ticket_counters (tier, last) values (p_tier, cur + p_qty) on conflict (tier) do update set last = cur + p_qty;
   return cur + 1;  -- first serial of the reserved block
@@ -1302,9 +1306,9 @@ select 'OK - Gatekeeper database is fully installed' as status;
       <div x-show="result.t&&result.t.printed" class="mb-6 rounded-xl border border-amber-200/40 bg-amber-100/20 px-4 py-3 text-base font-semibold text-amber-50">This ticket is already marked printed. Do not print a duplicate copy.</div>
       <template x-if="result.t">
         <div>
-          <div class="text-5xl md:text-7xl font-black mb-2" x-text="result.t.tier.toUpperCase()"></div>
+          <div class="text-5xl md:text-7xl font-black mb-2" x-text="tierLabel(result.t)"></div>
           <div class="text-4xl md:text-5xl font-mono font-bold mb-2" x-text="result.t.number"></div>
-          <div class="text-3xl md:text-4xl font-extrabold mt-1" x-text="result.ok?access[result.t.tier]:''"></div>
+          <div class="text-3xl md:text-4xl font-extrabold mt-1" x-text="result.ok?access[tierBase(result.t)]:''"></div>
           <div class="text-2xl mt-1" x-text="result.t.buyer"></div>
           <div x-show="result.t.tableId" class="text-3xl md:text-4xl font-extrabold mt-2" x-text="'TABLE '+result.t.tableId+' · SEAT '+result.t.seatNo"></div>
         </div>
@@ -1357,7 +1361,7 @@ select 'OK - Gatekeeper database is fully installed' as status;
   <img :src="gPayload?qrUrl(gPayload):''" alt="Live ticket QR code" class="w-full" :class="gOnline?'':'opacity-0'">
   <div x-show="!gOnline" class="absolute inset-0 flex items-center justify-center rounded-lg bg-stone-100 px-4 text-sm font-semibold text-stone-700">QR hidden while offline</div>
   </div>
-  <div class="text-3xl font-black mt-3" x-text="tierLabel(gt.tier)"></div>
+  <div class="text-3xl font-black mt-3" x-text="tierLabel(gt)"></div>
   <div class="font-mono text-lg" x-text="gt.number"></div>
   <div class="text-sm text-stone-500 mt-1" x-text="access[gt.tier]"></div>
   </div>
@@ -1377,7 +1381,7 @@ function app(){
   const DB='gatekeeper.tickets.v2', TP='gatekeeper.template.v2', PQ='gatekeeper.pending.v1', SF='gatekeeper.synced.v1', SK='gatekeeper.session.v1', AU='gatekeeper.appurl', DD='gatekeeper.designdirty', qc={}, sb=supabaseClient;
   let dt, quiet=false;
   const SESS=(()=>{ try{ const x=JSON.parse(localStorage.getItem(SK)||'null'); if(!x||!x.username||!x.role||!x.token)return null; x.role=String(x.role).toLowerCase(); return ['admin','producer','gatekeeper'].includes(x.role)?x:null; }catch(e){ return null; } })();
-  const GUEST=location.hash.startsWith('#/t/')?(()=>{ const ticketId=decodeURIComponent(location.hash.slice(4)).trim(); const dot=ticketId.lastIndexOf('.'); const rawNumber=dot>0?ticketId.slice(0,dot):ticketId; const number=rawNumber.toUpperCase().replace(/^(GEN|VIP|TABLE)-?(\d+)$/,(m,t,n)=>`${t}-${n.padStart(4,'0')}`); return /^(GEN|VIP|TABLE)-\d{4}$/.test(number)?{ticketId,number,code:dot>0?ticketId.slice(dot+1):'',salt:dot>0?ticketId.slice(dot+1):''}:null; })():null;
+  const GUEST=location.hash.startsWith('#/t/')?(()=>{ const ticketId=decodeURIComponent(location.hash.slice(4)).trim(); const dot=ticketId.lastIndexOf('.'); const rawNumber=dot>0?ticketId.slice(0,dot):ticketId; const number=rawNumber.toUpperCase().replace(/^(COMP-)?(GEN|VIP|TABLE)-?(\d+)$/,(m,c,t,n)=>`${c||''}${t}-${n.padStart(4,'0')}`); return /^(?:(?:GEN|VIP|TABLE)-|COMP-(?:GEN|VIP)-)\d{4,}$/.test(number)?{ticketId,number,code:dot>0?ticketId.slice(dot+1):'',salt:dot>0?ticketId.slice(dot+1):''}:null; })():null;
   const REQUEST=location.hash==='#/request';
   const SALES={phone:'256771695510',display:'+256 771 695510',event:'Queen Florence Live in Concert',sub:'Legacy of a Queen',date:'Friday 22 January 2027',venue:'Front Page Hotel, Namasuba',seatPrice:400000};
   const BUY=/^#\/buy/.test(location.hash);
@@ -1432,7 +1436,9 @@ function app(){
     scanner:null, camError:'', result:null, locked:false, man:'',
     impMode:'merge', impDesign:true, msg:'', msgOk:true,
     access:{GEN:'General admission',VIP:'VIP area access',TABLE:'TABLE seating'},
-    tierLabel(t){ return {GEN:'GEN',VIP:'VIP',TABLE:'TABLE'}[t]||t; },
+    tierLabel(t){ const n=typeof t==='string'?t:String(t&&t.number||''), tier=typeof t==='string'?t:(t&&t.tier)||''; const comp=n.match(/^COMP-(GEN|VIP)-/)||tier.match(/^COMP-(GEN|VIP)$/); return comp?`COMPLIMENTARY · ${comp[1]}`:({GEN:'GEN',VIP:'VIP',TABLE:'TABLE'}[tier]||tier); },
+    tierBase(t){ const n=typeof t==='string'?t:String(t&&t.number||''); const comp=n.match(/^COMP-(GEN|VIP)-/)||n.match(/^COMP-(GEN|VIP)$/); return comp?comp[1]:(typeof t==='string'?t:(t&&t.tier)||''); },
+    ticketVariant(t){ const tier=typeof t==='string'?t:(t&&t.tier)||'',number=String(t&&t.number||''); return /^COMP-(GEN|VIP)-/.test(number)?`COMP-${t.tier}`:/^COMP-(GEN|VIP)$/.test(tier)?tier:tier; },
 
     init(){
       this.$watch('perSheet',v=>{ if(Number.isInteger(v)&&v>0) try{ localStorage.setItem('qf_perSheet',String(v)); }catch(e){} });
@@ -1461,9 +1467,9 @@ function app(){
     save(k,v){ try{ localStorage.setItem(k,JSON.stringify(v)); }catch(e){ alert('Browser storage is full. Export a backup and use a smaller background image.'); } },
     fmt(ts){ return new Date(ts).toLocaleString(); },
     esc(s){ return String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); },
-    tierClass(t){ return {GEN:'bg-stone-200 text-stone-800',VIP:'bg-amber-100 text-amber-900',TABLE:'bg-blue-100 text-blue-900'}[t]||'bg-stone-200 text-stone-800'; },
+    tierClass(t){ const variant=this.ticketVariant(t); return variant.startsWith('COMP-')?'bg-emerald-100 text-emerald-900':({GEN:'bg-stone-200 text-stone-800',VIP:'bg-amber-100 text-amber-900',TABLE:'bg-blue-100 text-blue-900'}[this.tierBase(t)]||'bg-stone-200 text-stone-800'); },
 
-    validNumber(n){ return /^(GEN|VIP|TABLE)-\d{4,}$/.test(String(n||'')); },
+    validNumber(n){ return /^(?:(?:GEN|VIP|TABLE)-|COMP-(?:GEN|VIP)-)\d{4,}$/.test(String(n||'')); },
     cleanTickets(list){
       const m=new Map();
       (Array.isArray(list)?list:[]).forEach(t=>{
@@ -1481,7 +1487,7 @@ function app(){
       if(!Number.isInteger(n)||n<1) throw new Error('The cloud returned an invalid ticket sequence. Run the latest setup SQL.');
       return n;
     },
-    get sample(){ return {number:{GEN:'GEN',VIP:'VIP',TABLE:'TABLE'}[this.pTier]+'-0001',tier:this.pTier,buyer:this.pName,code:'SAMPLE000000'}; },
+    get sample(){ const base=this.pTier.replace(/^COMP-/,''); return {number:this.pTier.startsWith('COMP-')?`COMP-${base}-0001`:`${base}-0001`,tier:base,buyer:this.pName,code:'SAMPLE000000'}; },
     /* ---------- tables: 8 seats each ---------- */
     async loadTables(){ if(!sb) return; try{ const r=await sb.from('seating_tables').select('table_no,kind'); if(!r.error&&Array.isArray(r.data)) this.tablesMeta=r.data; }catch(e){} },
     tableInfo(no){
@@ -1688,7 +1694,7 @@ function app(){
       return (Array.isArray(this.tickets)?this.tickets:[]).filter(t=>{
         if(!t||!this.validNumber(t.number)||seen.has(t.number)) return false; seen.add(t.number);
         if(this.qView==='queue'&&(t.shared||t.printed)) return false;
-        return (!this.fTier||t.tier===this.fTier)
+        return (!this.fTier||this.ticketVariant(t)===this.fTier)
           &&(!this.fStatus||(this.fStatus==='Unprinted'?(!t.printed&&!t.shared):t.status===this.fStatus))
           &&(!q||(t.number+' '+(t.buyer||'')+' '+(t.code||'')+(t.tableId?` table ${t.tableId} seat ${t.seatNo}`:'')).toLowerCase().includes(q));
       });
@@ -1715,14 +1721,15 @@ function app(){
     },
     ticketHTML(t,edit,fx){
       const T=this.tpl, E=T.el, sel=edit?this.selKey:null;
-      const txt={organizer:T.eventOrganizer,title:T.eventTitle,subtitle:T.eventSub,date:T.eventDate,venue:T.eventVenue,tier:this.tierLabel(t.tier),seat:t.tier==='TABLE'&&t.tableId?`TABLE ${t.tableId} · SEAT ${t.seatNo||''}`:'',name:'',serial:t.number,check:t.code?`CHECK ${String(t.code).slice(0,6).toUpperCase()}`:'',contact:T.eventContact,terms:T.eventTerms};
+      const txt={organizer:T.eventOrganizer,title:T.eventTitle,subtitle:T.eventSub,date:T.eventDate,venue:T.eventVenue,tier:this.tierLabel(t),seat:t.tier==='TABLE'&&t.tableId?`TABLE ${t.tableId} · SEAT ${t.seatNo||''}`:'',name:'',serial:t.number,check:t.code?`CHECK ${String(t.code).slice(0,6).toUpperCase()}`:'',contact:T.eventContact,terms:T.eventTerms};
       const shadow=fx&&T.shadow>0?`box-shadow:0 ${T.shadow*.25}px ${T.shadow*.7}px rgba(0,0,0,.45);`:'';
       let h=`<div style="container-type:inline-size;width:100%"><div style="position:relative;aspect-ratio:${this.ratio};overflow:hidden;border-radius:${T.radius}cqw;background-color:${T.bgColor};${shadow}">`;
       if(T.bg) h+=`<div style="position:absolute;left:20%;top:0;width:80%;height:100%;background-image:url(${T.bg});background-size:${T.bgScale*100}%;background-position:${T.bgX}% ${T.bgY}%;background-repeat:no-repeat;opacity:${T.bgOp};${T.blur?`filter:blur(${T.blur}cqw);`:''}z-index:1"></div>`;
       if(T.gType!=='none') h+=`<div style="position:absolute;inset:0;opacity:${T.gOp};background:${T.gType==='linear'?`linear-gradient(${T.gAngle}deg,${T.g1},${T.g2})`:`radial-gradient(circle at 50% 40%,${T.g1},${T.g2})`}"></div>`;
-      const tc=(T.tierColors||{})[t.tier];
+      const tc=(T.tierColors||{})[this.tierBase(t)];
       if(tc&&/^#[0-9a-f]{6}$/i.test(tc)&&T.tierOp>0){ const f=Math.max(0,Math.min(100,+T.tierFrom||0)); h+=`<div style="position:absolute;inset:0;z-index:2;pointer-events:none;opacity:${T.tierOp};background:linear-gradient(90deg,${tc}00 ${Math.max(0,f-6)}%,${tc} ${f}%)"></div>`; }
-      h+=`<div aria-label="Ticket number tear-off stub" style="position:absolute;left:0;top:0;width:20%;height:100%;z-index:20;display:flex;align-items:center;justify-content:center;background:rgba(12,8,9,.94);color:#fff;box-sizing:border-box;padding:2cqw 1cqw"><span style="font:700 2.4cqw ui-monospace,Menlo,Consolas,monospace;letter-spacing:.08em;white-space:nowrap;transform:rotate(-90deg);text-align:center">${this.esc(t.number||'')}</span></div><div aria-hidden="true" style="position:absolute;left:20%;top:0;bottom:0;border-left:.35cqw dashed rgba(255,255,255,.78);z-index:21;pointer-events:none"></div><div aria-hidden="true" style="position:absolute;left:19.45%;top:-1.2cqw;width:1.1cqw;height:2.4cqw;border-radius:50%;background:#12151b;z-index:22;pointer-events:none"></div><div aria-hidden="true" style="position:absolute;left:19.45%;bottom:-1.2cqw;width:1.1cqw;height:2.4cqw;border-radius:50%;background:#12151b;z-index:22;pointer-events:none"></div>`;
+      const stubSurface=tc&&/^#[0-9a-f]{6}$/i.test(tc)?tc:T.bgColor, stubGradient=T.gType==='linear'?`linear-gradient(${T.gAngle}deg,${T.g1},${T.g2})`:T.gType==='radial'?`radial-gradient(circle at 50% 40%,${T.g1},${T.g2})`:'none';
+      h+=`<div aria-label="Ticket number tear-off stub" style="position:absolute;left:0;top:0;width:20%;height:100%;z-index:20;display:flex;align-items:center;justify-content:center;background-color:${stubSurface};background-image:${stubGradient};color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.9);box-sizing:border-box;padding:2cqw 1cqw"><span style="font:700 2.4cqw ui-monospace,Menlo,Consolas,monospace;letter-spacing:.08em;white-space:nowrap;transform:rotate(-90deg);text-align:center">${this.esc(t.number||'')}</span></div><div aria-hidden="true" style="position:absolute;left:20%;top:0;bottom:0;border-left:.35cqw dashed rgba(255,255,255,.78);z-index:21;pointer-events:none"></div><div aria-hidden="true" style="position:absolute;left:19.45%;top:-1.2cqw;width:1.1cqw;height:2.4cqw;border-radius:50%;background:${T.bgColor};z-index:22;pointer-events:none"></div><div aria-hidden="true" style="position:absolute;left:19.45%;bottom:-1.2cqw;width:1.1cqw;height:2.4cqw;border-radius:50%;background:${T.bgColor};z-index:22;pointer-events:none"></div>`;
       const lum=x=>{ const n=parseInt(x.slice(1),16); return (.2126*((n>>16)&255)+.7152*((n>>8)&255)+.0722*(n&255))/255; };
       const light=!!(tc&&/^#[0-9a-f]{6}$/i.test(tc)&&T.tierOp>.4&&lum(tc)>.45), fromX=+T.tierFrom||0;
       T.order.forEach((k,i)=>{
@@ -1753,8 +1760,8 @@ function app(){
       const k=el.dataset.key, c=this.tpl.el[k], box=el.parentElement.getBoundingClientRect(), r=el.getBoundingClientRect();
       this.selKey=k;
       this.drag={k,c,box,hd:!!e.target.closest('[data-handle]'),sx:e.clientX,sy:e.clientY,x0:c.x,y0:c.y,s0:c.size,w0:r.width||1,
-        w:r.width/box.width*100,h:r.height/box.height*100,
-        offX:(r.left-box.left)/box.width*100-c.x,offY:(r.top-box.top)/box.height*100-c.y};
+        w:r.width/box.width*100/.8,h:r.height/box.height*100,
+        offX:(r.left-box.left)/box.width*100-(20+c.x*.8),offY:(r.top-box.top)/box.height*100-c.y};
       e.preventDefault();
     },
     dragMove(e){
@@ -1774,8 +1781,8 @@ function app(){
         if(best){ out.push(best.t); return p+best.df; }
         return p;
       };
-      const x=snap(d.x0+dx/d.box.width*100,d.offX,d.w,gx), y=snap(d.y0+dy/d.box.height*100,d.offY,d.h,gy);
-      d.c.x=Math.round(x*10)/10; d.c.y=Math.round(y*10)/10; this.guides={x:gx,y:gy};
+      const x=snap(d.x0+dx/d.box.width*125,d.offX/.8,d.w,gx), y=snap(d.y0+dy/d.box.height*100,d.offY,d.h,gy);
+      d.c.x=Math.round(x*10)/10; d.c.y=Math.round(y*10)/10; this.guides={x:gx.map(v=>20+v*.8),y:gy};
     },
     dragEnd(){ this.drag=null; this.guides=null; },
     moveLayer(k,d){ const o=this.tpl.order, i=o.indexOf(k), j=i+d; if(j<0||j>=o.length) return; [o[i],o[j]]=[o[j],o[i]]; },
@@ -1823,18 +1830,19 @@ function app(){
     async makeCode(number,salt){ return (await this.hash(number+'|'+salt)).slice(0,12).toUpperCase(); },
 
     async generate(){ if(!this.can('tickets')) return;
-      if(this.gTier==='TABLE'){ alert('TABLE tickets are issued from the Table Manager, so every ticket is linked to a table and seat (8 per table).'); return; }
+      const complimentary=this.gTier.startsWith('COMP-'), baseTier=this.gTier.replace(/^COMP-/,'');
+      if(baseTier==='TABLE'){ alert('TABLE tickets are issued from the Table Manager, so every ticket is linked to a table and seat (8 per table).'); return; }
       const n=Math.max(1,Math.min(5000,parseInt(this.gQty)||1)); this.busy=true;
-      const p={GEN:'GEN',VIP:'VIP',TABLE:'TABLE'}[this.gTier];
-      let seq=this.tickets.filter(t=>t.tier===this.gTier).reduce((m,t)=>Math.max(m,parseInt(String(t.number).split('-')[1],10)||0),0);
+      const p=baseTier;
+      let seq=this.tickets.filter(t=>t.tier===baseTier).reduce((m,t)=>Math.max(m,parseInt(String(t.number).match(/(\d+)$/)?.[1],10)||0),0);
       if(sb){
-        try{ const r=await sb.rpc('reserve_seq',{p_token:this.user.token,p_tier:this.gTier,p_qty:n}); if(r.error) throw r.error; seq=this.parseSeq(r.data)-1; }
+        try{ const r=await sb.rpc('reserve_seq',{p_token:this.user.token,p_tier:baseTier,p_qty:n}); if(r.error) throw r.error; seq=this.parseSeq(r.data)-1; }
         catch(e){ this.busy=false; alert('Could not reserve ticket numbers from the cloud. Connect to the internet so numbering stays continuous, then try again.\n\n'+(e.message||'')); return; }
       }
       const fresh=[];
       for(let i=0;i<n;i++){
-        const number=`${p}-${String(++seq).padStart(4,'0')}`, salt=this.rnd(12);
-        fresh.push({number,tier:this.gTier,salt,code:await this.makeCode(number,salt),buyer:n===1?this.gName.trim():'',status:'Unused',createdAt:Date.now(),usedAt:null,printed:false,shared:false,activeToken:'',tokenUpdatedAt:null});
+        const number=`${complimentary?'COMP-':''}${p}-${String(++seq).padStart(4,'0')}`, salt=this.rnd(12);
+        fresh.push({number,tier:baseTier,salt,code:await this.makeCode(number,salt),buyer:n===1?this.gName.trim():'',status:'Unused',createdAt:Date.now(),usedAt:null,printed:false,shared:false,activeToken:'',tokenUpdatedAt:null});
       }
       this.tickets=this.cleanTickets([...this.tickets,...fresh]); this.queue({op:'insert',rows:fresh}); this.gName=''; this.busy=false;
     },
@@ -1889,7 +1897,7 @@ function app(){
       if(!this.can('gate')||this.locked||!String(text||'').trim()) return;
       this.locked=true;
       const raw=String(text).trim();
-      const norm=v=>{ const m=String(v||'').trim().toUpperCase().match(/^(GEN|VIP|TABLE)-?(\d+)$/); return m?`${m[1]}-${m[2].padStart(4,'0')}`:''; };
+      const norm=v=>{ const m=String(v||'').trim().toUpperCase().match(/^(COMP-)?(GEN|VIP|TABLE)-?(\d+)$/); return m?`${m[1]||''}${m[2]}-${m[3].padStart(4,'0')}`:''; };
       let number='', code='';
       if(manual) number=norm(raw);
       else{ const p=raw.split('|'); if(p[0]==='TKT'){ number=norm(p[1]); code=p.slice(2).join('|').trim().toUpperCase(); } }
@@ -1927,8 +1935,8 @@ function app(){
       const raw=String(text).trim();
       const fields='number, tier, code, salt, buyer, status, created_at, used_at, printed, shared, active_token, token_updated_at';
       const normalizedNumber=value=>{
-        const m=String(value||'').trim().toUpperCase().match(/^(GEN|VIP|TABLE)-?(\d+)$/);
-        return m?`${m[1]}-${m[2].padStart(4,'0')}`:'';
+        const m=String(value||'').trim().toUpperCase().match(/^(COMP-)?(GEN|VIP|TABLE)-?(\d+)$/);
+        return m?`${m[1]||''}${m[2]}-${m[3].padStart(4,'0')}`:'';
       };
       const loadTicket=async(number,token,requireToken)=>{
         const normalized=normalizedNumber(number);
