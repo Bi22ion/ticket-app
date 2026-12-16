@@ -1108,6 +1108,38 @@ select 'OK - Gatekeeper database is fully installed' as status;
     <button class="btn-dark text-xs mt-3" @click="navigator.clipboard.writeText($refs.sql.textContent); alert('SQL copied')">Copy SQL</button>
   </details>
 
+  <!-- Ticket & Money Tracker -->
+  <section x-show="can('backup')" class="card bg-white shadow-sm border border-stone-200 p-6 rounded-xl space-y-4">
+    <div class="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3 border-b border-stone-100 pb-3">
+      <div><h3 class="font-bold text-stone-800 text-sm">Ticket &amp; Money Tracker</h3><p class="text-xs text-stone-500 mt-1">Live counts from ticket records. Scans update remaining counts automatically.</p></div>
+      <span class="text-xs font-semibold rounded-full bg-stone-100 text-stone-700 px-3 py-1" x-text="ticketMoney.total+' tickets created'"></span>
+    </div>
+    <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+      <template x-for="tier in ticketMoney.tiers" :key="tier.key">
+        <label class="lbl rounded-lg border border-stone-200 p-3"> <span x-text="tier.label+' unit price (UGX)'"></span>
+          <input class="inp mt-1" type="number" min="0" step="1000" x-model.number="trackerPrices[tier.key]" :aria-label="tier.label+' unit price in UGX'">
+        </label>
+      </template>
+    </div>
+    <div class="overflow-x-auto border border-stone-200 rounded-lg">
+      <table class="w-full min-w-[760px] text-sm text-left">
+        <thead class="bg-stone-100 text-[11px] uppercase tracking-wide text-stone-600"><tr><th class="p-3">Tier</th><th class="p-3 text-right">Created</th><th class="p-3 text-right">Online issued</th><th class="p-3 text-right">Online revenue</th><th class="p-3 text-right">Scanned at gate</th><th class="p-3 text-right">Gate revenue (printed)</th><th class="p-3 text-right">Unscanned</th></tr></thead>
+        <tbody class="divide-y divide-stone-200">
+          <template x-for="row in ticketMoney.rows" :key="row.key"><tr>
+            <td class="p-3 font-semibold" x-text="row.label"></td><td class="p-3 text-right tabular-nums" x-text="row.created"></td><td class="p-3 text-right tabular-nums" x-text="row.online"></td>
+            <td class="p-3 text-right tabular-nums" x-text="formatTrackerMoney(row.onlineRevenue)"></td><td class="p-3 text-right tabular-nums" x-text="row.scanned"></td>
+            <td class="p-3 text-right tabular-nums" x-text="formatTrackerMoney(row.gateRevenue)"></td><td class="p-3 text-right tabular-nums" x-text="row.remainingOnline+' online · '+row.remainingPrinted+' printed'"></td>
+          </tr></template>
+        </tbody>
+        <tfoot class="bg-stone-50 font-bold border-t-2 border-stone-200"><tr><td class="p-3">TOTAL</td><td class="p-3 text-right" x-text="ticketMoney.total"></td><td class="p-3 text-right" x-text="ticketMoney.online"></td><td class="p-3 text-right" x-text="formatTrackerMoney(ticketMoney.onlineRevenue)"></td><td class="p-3 text-right" x-text="ticketMoney.scanned"></td><td class="p-3 text-right" x-text="formatTrackerMoney(ticketMoney.gateRevenue)"></td><td class="p-3 text-right" x-text="ticketMoney.remainingOnline+' online · '+ticketMoney.remainingPrinted+' printed'"></td></tr></tfoot>
+      </table>
+    </div>
+    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs text-stone-600">
+      <p class="rounded-lg bg-stone-50 p-3"><strong>Complimentary:</strong> <span x-text="ticketMoney.compGen+' GEN · '+ticketMoney.compVip+' VIP · 0 UGX revenue'"></span></p>
+      <p class="rounded-lg bg-emerald-50 p-3 text-emerald-900"><strong>Total tracked money:</strong> <span x-text="formatTrackerMoney(ticketMoney.trackedRevenue)"></span><span class="block mt-1 text-emerald-800">Online issued revenue + scanned printed-ticket revenue; online scans are not counted twice.</span></p>
+    </div>
+  </section>
+
   <!-- Staff Account Manager -->
   <div x-show="can('backup')" class="card bg-white shadow-sm border border-stone-200 p-6 rounded-xl space-y-4">
     <div class="flex items-center justify-between border-b border-stone-100 pb-3">
@@ -1428,7 +1460,7 @@ function app(){
         serial:{color:'#5b2a14',font:'Monospace',weight:700,align:'center',x:36,y:80,size:4.5,sh:0},qr:{x:66,y:16,size:28}}}
   };
   return {
-    tab:SESS?(SESS.role==='gatekeeper'?'gate':SESS.role==='producer'?'tickets':'design'):'design', user:SESS, guest:GUEST, request:REQUEST, buy:BUY, sell:SELL, SALES, buyForm:{name:'',phone:'',qty:1}, buyErr:'', buyAgree:false, buyQty:{GEN:1,VIP:1,FULL:1,SEAT:1}, buyKinds:[{k:'GEN',title:'GEN',desc:'General admission',per:'per ticket',qtyLabel:'Tickets',max:10},{k:'VIP',title:'VIP',desc:'VIP area access',per:'per ticket',qtyLabel:'Tickets',max:10},{k:'FULL',title:'TABLE · Full table',desc:'A whole table of 8 seats for one buyer',per:'per table',qtyLabel:'Tables',max:10},{k:'SEAT',title:'TABLE · Shared seat',desc:'Individual seats on a shared table with other guests',per:'per seat',qtyLabel:'Seats',max:8}], gt:null, gErr:'', requestTiers:[{name:'GEN',price:50000},{name:'VIP',price:100000},{name:'TABLE',price:3000000}], requestTier:'GEN', requestForm:{name:'',phone:'',email:'',payment:'Mobile Money',paymentPhone:'',cardNumber:'',expiry:'',cvv:''}, requestBusy:false, requestMessage:'', requestOk:false, requestTicket:null, lu:'', lp:'', showPw:false, loginErr:'', loginBusy:false, staff:[], nu:'', np:'', nr:'gatekeeper', staffMsg:'', staffOk:true, appUrl:localStorage.getItem(AU)||'', cloud:'offline', cloudErr:'', pending:[], syncing:false, flushing:false, tickets:[], designProfiles:{standard:defaultTpl(),complimentary:defaultTpl()}, get tpl(){ return this.designProfiles[this.designProfileKey(this.pTier)]; }, set tpl(v){ this.designProfiles[this.designProfileKey(this.pTier)]=v; }, pTier:'VIP', pName:'Amina Nakato', dTab:'canvas', selKey:'title', view:'edit', guides:null, tilt:{rx:0,ry:0,gx:50,gy:50}, presets:PRESETS, fonts:FONTS,
+    tab:SESS?(SESS.role==='gatekeeper'?'gate':SESS.role==='producer'?'tickets':'design'):'design', user:SESS, guest:GUEST, request:REQUEST, buy:BUY, sell:SELL, SALES, buyForm:{name:'',phone:'',qty:1}, buyErr:'', buyAgree:false, buyQty:{GEN:1,VIP:1,FULL:1,SEAT:1}, buyKinds:[{k:'GEN',title:'GEN',desc:'General admission',per:'per ticket',qtyLabel:'Tickets',max:10},{k:'VIP',title:'VIP',desc:'VIP area access',per:'per ticket',qtyLabel:'Tickets',max:10},{k:'FULL',title:'TABLE · Full table',desc:'A whole table of 8 seats for one buyer',per:'per table',qtyLabel:'Tables',max:10},{k:'SEAT',title:'TABLE · Shared seat',desc:'Individual seats on a shared table with other guests',per:'per seat',qtyLabel:'Seats',max:8}], gt:null, gErr:'', requestTiers:[{name:'GEN',price:50000},{name:'VIP',price:100000},{name:'TABLE',price:3000000}], requestTier:'GEN', trackerPrices:{GEN:50000,VIP:100000,TABLE:3000000}, requestForm:{name:'',phone:'',email:'',payment:'Mobile Money',paymentPhone:'',cardNumber:'',expiry:'',cvv:''}, requestBusy:false, requestMessage:'', requestOk:false, requestTicket:null, lu:'', lp:'', showPw:false, loginErr:'', loginBusy:false, staff:[], nu:'', np:'', nr:'gatekeeper', staffMsg:'', staffOk:true, appUrl:localStorage.getItem(AU)||'', cloud:'offline', cloudErr:'', pending:[], syncing:false, flushing:false, tickets:[], designProfiles:{standard:defaultTpl(),complimentary:defaultTpl()}, get tpl(){ return this.designProfiles[this.designProfileKey(this.pTier)]; }, set tpl(v){ this.designProfiles[this.designProfileKey(this.pTier)]=v; }, pTier:'VIP', pName:'Amina Nakato', dTab:'canvas', selKey:'title', view:'edit', guides:null, tilt:{rx:0,ry:0,gx:50,gy:50}, presets:PRESETS, fonts:FONTS,
     tablesMeta:[], tbl:{no:'',kind:'full',qty:1,buyer:''}, tblBusy:false, tblOpen:null, tblAll:false, tblShowAll:false,
     gTier:'GEN', gQty:10, gName:'', busy:false, q:'', fTier:'', fStatus:'', qView:'queue', sel:{},
   gState:'', gPayload:'', gSeconds:0, gTtlPercent:0, gOnline:true, gDevice:'', gTtl:30, gTimer:null, gHeartTimer:null, gRefreshTimer:null, gTokenTimer:null,
@@ -1463,6 +1495,8 @@ function app(){
           if(legacy){ this.designProfiles={standard:this.mergeTpl(this.cloneTpl(legacy)),complimentary:this.mergeTpl(this.cloneTpl(legacy))}; }
         }
       }catch(e){}
+      try{ const prices=JSON.parse(localStorage.getItem('qf_trackerPrices')||'null'); if(prices&&typeof prices==='object') for(const tier of ['GEN','VIP','TABLE']) if(Number.isFinite(Number(prices[tier]))&&Number(prices[tier])>=0) this.trackerPrices[tier]=Number(prices[tier]); }catch(e){}
+      this.$watch('trackerPrices',v=>this.save('qf_trackerPrices',v));
       this.$watch('tickets',v=>this.save(DB,v));
       this.$watch('tpl',v=>{ if(this.guest) return; this.save(DP,this.designProfiles); this.save(TP,v); if(!quiet) this.designChanged(); });
       this.$watch('tab',v=>{ if(!this.user) return; if(!this.can(v)){ this.tab=this.tabs[0][0]; return; } v==='gate'?this.$nextTick(()=>this.startScan()):this.stopScan(); });
@@ -1719,6 +1753,22 @@ function app(){
           &&(!q||(t.number+' '+(t.buyer||'')+' '+(t.code||'')+(t.tableId?` table ${t.tableId} seat ${t.seatNo}`:'')).toLowerCase().includes(q));
       });
     },
+    get ticketMoney(){
+      const T=Array.isArray(this.tickets)?this.tickets:[], tiers=[['GEN','GEN'],['VIP','VIP'],['TABLE','TABLE']];
+      const rows=tiers.map(([key,label])=>{
+        const list=T.filter(t=>this.tierBase(t)===key), price=Math.max(0,Number(this.trackerPrices[key])||0);
+        const online=list.filter(t=>!!t.shared), scanned=list.filter(t=>t.status==='Used'), printedScanned=list.filter(t=>!t.shared&&t.printed&&t.status==='Used');
+        return {key,label,created:list.length,online:online.length,scanned:scanned.length,printedScanned:printedScanned.length,
+          onlineRevenue:online.length*price,gateRevenue:printedScanned.length*price,
+          remainingOnline:online.filter(t=>t.status!=='Used').length,remainingPrinted:list.filter(t=>!t.shared&&t.printed&&t.status!=='Used').length};
+      });
+      const sum=k=>rows.reduce((n,r)=>n+r[k],0);
+      return {tiers:tiers.map(([key,label])=>({key,label})),rows,total:T.length,online:sum('online'),scanned:T.filter(t=>t.status==='Used').length,
+        printedScanned:sum('printedScanned'),remainingOnline:sum('remainingOnline'),remainingPrinted:sum('remainingPrinted'),
+        onlineRevenue:sum('onlineRevenue'),gateRevenue:sum('gateRevenue'),trackedRevenue:sum('onlineRevenue')+sum('gateRevenue'),
+        compGen:T.filter(t=>this.ticketVariant(t)==='COMP-GEN').length,compVip:T.filter(t=>this.ticketVariant(t)==='COMP-VIP').length};
+    },
+    formatTrackerMoney(value){ return 'UGX '+Math.round(Number(value)||0).toLocaleString(); },
     get statCards(){
       const T=this.tickets, U=T.filter(t=>t.status==='Used');
       const by=k=>`${U.filter(t=>t.tier===k).length}/${T.filter(t=>t.tier===k).length}`;
