@@ -383,16 +383,16 @@
           </div>
           <div x-show="tblOpen===tb.no" class="mt-2 divide-y divide-stone-200 text-xs">
             <template x-for="st in tb.seats" :key="st.seat">
-              <div x-show="tblShowAll||tblAll||!st.t||printable(st.t)" class="flex items-center gap-2 py-1.5">
+              <div class="flex items-center gap-2 py-1.5">
                 <span class="w-12 font-semibold" x-text="'Seat '+st.seat"></span>
                 <template x-if="st.t"><div class="flex flex-1 flex-wrap items-center gap-1.5">
                   <span class="font-mono" x-text="st.t.number"></span>
                   <span class="text-stone-500" x-text="st.t.buyer||''"></span>
-                  <span :class="st.t.status==='Used'?'text-red-600 font-semibold':'text-emerald-700'" x-text="st.t.status==='Used'?'Seated':'Unused'"></span>
-                  <span class="text-stone-400" x-text="st.t.shared?'shared':st.t.printed?'printed':''"></span>
+                  <span class="rounded px-1.5 py-0.5" :class="st.t.status==='Used'?'bg-rose-100 text-rose-800':'bg-emerald-100 text-emerald-800'" x-text="st.t.status==='Used'?'Scanned':'Unused'"></span>
+                  <span class="rounded px-1.5 py-0.5" :class="st.t.shared?'bg-sky-100 text-sky-800':st.t.printed?'bg-amber-100 text-amber-800':'bg-stone-100 text-stone-700'" x-text="st.t.shared?'Shared':st.t.printed?'Printed':'Not shared'"></span>
                   <span x-show="st.t.holdNote" class="rounded bg-amber-100 text-amber-800 px-1.5 py-0.5" x-text="st.t.holdNote"></span>
                   <span class="ml-auto flex gap-1"><button x-show="st.t.holdNote" class="btn bg-white px-2 py-0.5 border border-amber-300 text-amber-800" @click="releaseHold(st.t)">Release</button><button class="btn bg-white px-2 py-0.5 border border-stone-300" @click="printTickets([st.t])" :disabled="!printable(st.t)">Print</button>
-                    <button class="btn bg-white px-2 py-0.5 border border-sky-300 text-sky-700" @click="shareTicket(st.t)" :disabled="!printable(st.t)">Share</button></span>
+                    <button class="btn bg-white px-2 py-0.5 border border-sky-300 text-sky-700" @click="shareTicket(st.t,st.t.shared)" :disabled="st.t.status==='Used'&&!st.t.shared" x-text="st.t.shared?'Share again':'Share'"></button></span>
                 </div></template>
                 <template x-if="!st.t"><span class="text-stone-400">Open</span></template>
               </div>
@@ -1569,7 +1569,7 @@ function app(){
     get tableList(){
       const nos=new Set(this.tablesMeta.map(x=>x.table_no)); this.tickets.forEach(t=>{ if(t.tableId) nos.add(t.tableId); });
       if(this.tblAll) for(let i=1;i<=70;i++) nos.add(i);
-      return [...nos].sort((a,b)=>a-b).map(n=>this.tableInfo(n)).filter(tb=>this.tblShowAll||this.tblAll||tb.avail>0);
+      return [...nos].sort((a,b)=>a-b).map(n=>this.tableInfo(n)).filter(tb=>this.tblShowAll||this.tblAll||tb.issued>0||tb.avail>0);
     },
     get availSummary(){
       const all=[...new Set([...this.tablesMeta.map(m=>m.table_no),...this.tickets.filter(t=>t.tableId).map(t=>t.tableId)])].map(n=>this.tableInfo(n));
@@ -1725,19 +1725,24 @@ function app(){
         }
         const links=list.map(t=>this.sellLabel(t)+': '+this.link(t)); if(links.some(x=>/: $/.test(x))) return;
         const text=`Hello${s.name?' '+s.name:''}, ${list.length>1?'here are your tickets':'here is your ticket'} for ${SALES.event}. Open the link and keep the page open when you arrive at the gate. Do not share it with anyone.\n\n`+links.join('\n');
-        window.open('https://wa.me/'+(s.phone||'')+'?text='+encodeURIComponent(text),'_blank');
-        setTimeout(async()=>{
-          if(!confirm('Did you send the ticket'+(s.phone?' to +'+s.phone:'')+' on WhatsApp?\n\nOK = yes, mark as shared.\nCancel = no, keep it unshared.')) return;
-          if(server){
-            try{
-              const d=await this.dispatchShare(list,rest,note,'share');
-              (d.ok||[]).forEach(o=>{ const t=this.tickets.find(x=>x.number===o.number); if(t){ t.shared=true; t.activeToken=o.active_token; t.tokenUpdatedAt=o.token_updated_at; t.holdNote=''; delete this.sel[t.number]; } });
-              rest.forEach(t=>{ if(!t.shared) t.holdNote=note; });
-              s.last=(d.ok||[]).map(o=>o.number); s.sentOk=true;
-              if((d.refused||[]).length) alert('Warning: '+d.refused.join(', ')+' had already been given out from another device. Check with the buyer.');
-            }catch(e){ alert('The tickets were sent, but the server could not record it. Open the Table Manager and mark them before selling again.'); }
-          }else{ s.last=list.map(t=>t.number); list.forEach(t=>this.markShared(t)); s.sentOk=true; await this.holdSeats(rest,note); }
-        },600);
+        let shareCompleted=false;
+        if(navigator.share){ await navigator.share({title:`${list.length} tickets for ${SALES.event}`,text}); shareCompleted=true; }
+        else{
+          const popup=window.open('https://wa.me/'+(s.phone||'')+'?text='+encodeURIComponent(text),'_blank');
+          if(!popup) return;
+          await new Promise(resolve=>{ const timer=setInterval(()=>{ if(popup.closed){ clearInterval(timer); resolve(); } },250); });
+          shareCompleted=true;
+        }
+        if(!shareCompleted||!confirm('Did you share/send the ticket'+(s.phone?' to +'+s.phone:'')+' successfully?\n\nOK = yes, mark as Shared.\nCancel = keep as Not shared.')) return;
+        if(server){
+          try{
+            const d=await this.dispatchShare(list,rest,note,'share');
+            (d.ok||[]).forEach(o=>{ const t=this.tickets.find(x=>x.number===o.number); if(t){ t.shared=true; t.sharedAt=new Date().toISOString(); t.activeToken=o.active_token; t.tokenUpdatedAt=o.token_updated_at; t.holdNote=''; delete this.sel[t.number]; } });
+            rest.forEach(t=>{ if(!t.shared) t.holdNote=note; });
+            s.last=(d.ok||[]).map(o=>o.number); s.sentOk=true;
+            if((d.refused||[]).length) alert('Warning: '+d.refused.join(', ')+' had already been given out from another device. Check with the buyer.');
+          }catch(e){ alert('The tickets were sent, but the server could not record it. Open the Table Manager and mark them before selling again.'); }
+        }else{ s.last=list.map(t=>t.number); list.forEach(t=>this.markShared(t)); s.sentOk=true; await this.holdSeats(rest,note); }
       } finally { s.busy=false; }
     },
     async sellPrint(){
@@ -2292,9 +2297,11 @@ function app(){
         else{
           const popup=window.open('https://wa.me/?text='+encodeURIComponent(text+u),'_blank');
           if(!popup) return;
+          await new Promise(resolve=>{ const timer=setInterval(()=>{ if(popup.closed){ clearInterval(timer); resolve(); } },250); });
         }
-        if(again||t.shared) return;
-        if(!confirm('Did you send '+t.number+' on WhatsApp or another app?\n\nOK = yes, mark as shared.\nCancel = no, keep it unshared.')) return;
+        const question=again||t.shared?'Did you share/send this ticket again successfully?':'Did you share/send this ticket successfully?';
+        if(!confirm(question+'\n\nOK = mark as Shared.\nCancel = keep as Not shared.')) return;
+        if(t.shared){ t.sharedAt=new Date().toISOString(); return; }
         this.markShared(t);
       }catch(e){ if(e&&e.name==='AbortError') return; }
     },
