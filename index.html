@@ -135,7 +135,7 @@
     </div>
   </section>
 
-  <header x-show="user&&!guest&&!request&&!buy" x-cloak class="bg-[#1b2430] text-white ui">
+  <header x-show="user&&!guest&&!request&&!buy&&!bundle" x-cloak class="bg-[#1b2430] text-white ui">
   <div class="max-w-6xl mx-auto px-4 py-3 flex items-center justify-between gap-4">
     <h1 class="text-2xl tracking-tight">Gatekeeper</h1>
     <div class="flex items-center gap-2 ml-auto text-xs">
@@ -153,7 +153,7 @@
   </div>
 </header>
 
-<main x-show="user&&!guest&&!buy" x-cloak class="max-w-6xl mx-auto px-4 py-6 ui">
+<main x-show="user&&!guest&&!buy&&!bundle" x-cloak class="max-w-6xl mx-auto px-4 py-6 ui">
 
 <!-- DESIGN -->
 <section x-show="can('design')&&tab==='design'" x-cloak class="dz rounded-2xl bg-[#0f1115] p-3 lg:p-4 grid lg:grid-cols-[1fr_370px] gap-4 text-stone-200">
@@ -377,7 +377,7 @@
           <div class="h-1.5 rounded bg-stone-200 mt-1 overflow-hidden"><div class="h-full bg-emerald-500" :style="'width:'+(tb.seated/8*100)+'%'"></div></div>
           <div class="flex flex-wrap gap-1.5 mt-2">
             <button class="btn bg-white text-xs px-2.5 py-1 border border-stone-300" @click="printTable(tb)" :disabled="!tb.ts.some(x=>printable(x)&&(tb.kind==='full'||!x.holdNote))">Print table</button>
-            <button class="btn bg-white text-xs px-2.5 py-1 border border-sky-300 text-sky-700" @click="shareTable(tb)" :disabled="!tb.ts.some(x=>printable(x)&&(tb.kind==='full'||!x.holdNote))">Share table</button>
+            <button class="btn bg-white text-xs px-2.5 py-1 border border-sky-300 text-sky-700" @click="shareTable(tb)" :disabled="!tb.ts.some(x=>x.status==='Unused'&&!x.holdNote)">Share table</button>
             <button class="btn bg-white text-xs px-2.5 py-1 border border-stone-300" x-show="tb.kind==='shared'&&tb.issued<8" @click="addSeat(tb)">Add seat</button>
             <button class="btn bg-white text-xs px-2.5 py-1 border border-stone-300" @click="tblOpen=(tblOpen===tb.no?null:tb.no)" x-text="tblOpen===tb.no?'Hide seats':'Seats'"></button>
           </div>
@@ -386,6 +386,7 @@
               <div class="flex items-center gap-2 py-1.5">
                 <span class="w-12 font-semibold" x-text="'Seat '+st.seat"></span>
                 <template x-if="st.t"><div class="flex flex-1 flex-wrap items-center gap-1.5">
+                  <input type="checkbox" class="rounded border-stone-300" :checked="!!tableShareSel[st.t.number]" :disabled="st.t.status==='Used'||!!st.t.holdNote" :aria-label="'Select '+st.t.number+' to share'" @change="toggleTableShare(st.t,$event.target.checked)">
                   <span class="font-mono" x-text="st.t.number"></span>
                   <span class="text-stone-500" x-text="st.t.buyer||''"></span>
                   <span class="rounded px-1.5 py-0.5" :class="st.t.status==='Used'?'bg-rose-100 text-rose-800':'bg-emerald-100 text-emerald-800'" x-text="st.t.status==='Used'?'Scanned':'Unused'"></span>
@@ -397,6 +398,10 @@
                 <template x-if="!st.t"><span class="text-stone-400">Open</span></template>
               </div>
             </template>
+          </div>
+          <div x-show="tableSelected(tb).length" class="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-sky-200 bg-sky-50 p-2">
+            <span class="text-xs font-medium text-sky-900" x-text="tableSelected(tb).length+' seat(s) selected'"></span>
+            <button class="btn bg-sky-600 text-white text-xs px-3 py-1.5" @click="shareTableSelected(tb)" x-text="'Share selected seats ('+tableSelected(tb).length+')'"></button>
           </div>
         </div>
       </template>
@@ -1378,7 +1383,7 @@ select 'OK - Gatekeeper database is fully installed' as status;
 </div>
 
 <!-- LOGIN -->
-<div x-show="!user&&!guest&&!request&&!buy" x-cloak class="fixed inset-0 z-[70] flex items-center justify-center p-4 ui" style="background:radial-gradient(1100px 600px at 15% 10%,rgba(56,189,248,.18),transparent),radial-gradient(900px 500px at 90% 95%,rgba(124,58,237,.2),transparent),#0f1115">
+<div x-show="!user&&!guest&&!request&&!buy&&!bundle" x-cloak class="fixed inset-0 z-[70] flex items-center justify-center p-4 ui" style="background:radial-gradient(1100px 600px at 15% 10%,rgba(56,189,248,.18),transparent),radial-gradient(900px 500px at 90% 95%,rgba(124,58,237,.2),transparent),#0f1115">
   <form @submit.prevent="login()" class="w-full max-w-sm rounded-2xl bg-white/[0.06] backdrop-blur border border-white/10 shadow-2xl p-7 space-y-5 text-white">
     <div class="text-center"><div class="text-4xl mb-2">🎟️</div><h1 class="text-2xl font-semibold tracking-tight">Gatekeeper</h1><p class="text-sm text-white/60 mt-1">Staff sign in</p></div>
     <label class="block text-xs text-white/70">Username<input x-model="lu" autocomplete="username" autocapitalize="none" required class="dinp mt-1"></label>
@@ -1420,6 +1425,36 @@ select 'OK - Gatekeeper database is fully installed' as status;
   </div>
 </div>
 
+<section x-show="bundle" x-cloak class="min-h-screen ui bg-[#12151b] text-white p-4">
+  <div class="mx-auto mt-4 max-w-xl space-y-4">
+    <header class="text-center">
+      <p class="text-xs font-semibold uppercase tracking-[.18em] text-sky-300">Kivvulu ticketing</p>
+      <h1 class="mt-1 text-2xl font-bold">Your table tickets</h1>
+      <p class="mt-1 text-sm text-white/60">Open or send each seat’s individual ticket. Every ticket keeps its own live gate validation.</p>
+    </header>
+    <p x-show="bundleBusy" class="text-center text-sm text-white/60">Loading tickets…</p>
+    <p x-show="bundleErr" x-text="bundleErr" role="alert" class="rounded-lg bg-rose-500/10 p-3 text-center text-sm text-rose-200"></p>
+    <p x-show="bundleMessage" x-text="bundleMessage" role="status" aria-live="polite" class="rounded-lg bg-emerald-500/10 p-3 text-center text-sm text-emerald-200"></p>
+    <template x-for="ticket in bundleTickets" :key="ticket.number">
+      <article class="rounded-xl border border-white/10 bg-white/[.06] p-4">
+        <div class="flex flex-wrap items-start justify-between gap-2">
+          <div>
+            <p class="font-mono text-lg font-bold" x-text="ticket.number"></p>
+            <p class="text-sm text-white/60" x-text="ticket.tableId?'Table '+ticket.tableId+' · Seat '+ticket.seatNo:tierLabel(ticket)"></p>
+            <p class="mt-1 font-mono text-xs text-white/70" x-text="'Ticket code '+ticket.code"></p>
+          </div>
+          <span class="rounded-full px-2.5 py-1 text-xs font-semibold" :class="ticket.status==='Used'?'bg-amber-400/15 text-amber-200':'bg-emerald-400/15 text-emerald-200'" x-text="ticket.status==='Used'?'Scanned':'Unused'"></span>
+        </div>
+        <div class="mt-3 flex flex-wrap gap-2">
+          <a class="rounded-lg bg-white px-3 py-2 text-sm font-semibold text-stone-900" :href="ticketHref(ticket)" target="_blank" rel="noopener">Open Ticket</a>
+          <button class="rounded-lg border border-white/20 px-3 py-2 text-sm font-semibold" @click="copyBundleLink(ticket)">Copy Link</button>
+          <button class="rounded-lg border border-sky-300/50 px-3 py-2 text-sm font-semibold text-sky-200" @click="shareBundleSeat(ticket)" :disabled="ticket.status==='Used'">Share Seat</button>
+        </div>
+      </article>
+    </template>
+  </div>
+</section>
+
 <div id="printArea" x-html="printHTML"></div>
 
 <script>
@@ -1431,6 +1466,8 @@ function app(){
   let dt, quiet=false;
   const SESS=(()=>{ try{ const x=JSON.parse(localStorage.getItem(SK)||'null'); if(!x||!x.username||!x.role||!x.token)return null; x.role=String(x.role).toLowerCase(); return ['admin','producer','gatekeeper'].includes(x.role)?x:null; }catch(e){ return null; } })();
   const GUEST=location.hash.startsWith('#/t/')?(()=>{ const ticketId=decodeURIComponent(location.hash.slice(4)).trim(); const dot=ticketId.lastIndexOf('.'); const rawNumber=dot>0?ticketId.slice(0,dot):ticketId; const number=rawNumber.toUpperCase().replace(/^(COMP-)?(GEN|VIP|TABLE)-?(\d+)$/,(m,c,t,n)=>`${c||''}${t}-${n.padStart(4,'0')}`); return /^(?:(?:GEN|VIP|TABLE)-|COMP-(?:GEN|VIP)-)\d{4,}$/.test(number)?{ticketId,number,code:dot>0?ticketId.slice(dot+1):'',salt:dot>0?ticketId.slice(dot+1):''}:null; })():null;
+  const BUNDLE_ROUTE=location.hash.startsWith('#/bundle/');
+  const BUNDLE=BUNDLE_ROUTE?(()=>{ try{ const raw=location.hash.slice('#/bundle/'.length).replace(/-/g,'+').replace(/_/g,'/'); if(raw.length>8192) return []; const padded=raw+'='.repeat((4-raw.length%4)%4); const items=JSON.parse(atob(padded)); if(!Array.isArray(items)||items.length>8) return []; const seen=new Set(); return items.slice(0,8).filter(item=>{ if(!item||typeof item.number!=='string'||typeof item.code!=='string'||!item.code||item.code.length>64||!/^(?:(?:GEN|VIP|TABLE)-|COMP-(?:GEN|VIP)-)\d{4,}$/.test(item.number)||!/^[A-Z0-9]+$/i.test(item.code)||!Number.isInteger(Number(item.tableId))||Number(item.tableId)<1||Number(item.tableId)>999||!Number.isInteger(Number(item.seatNo))||Number(item.seatNo)<1||Number(item.seatNo)>8||seen.has(item.number)) return false; seen.add(item.number); return true; }); }catch(e){ return []; } })():[];
   const REQUEST=location.hash==='#/request';
   const SALES={phone:'256771695510',display:'+256 771 695510',event:'Queen Florence Live in Concert',sub:'Legacy of a Queen',date:'Friday 22 January 2027',venue:'Front Page Hotel, Namasuba',seatPrice:400000};
   const BUY=/^#\/buy/.test(location.hash);
@@ -1477,7 +1514,7 @@ function app(){
         serial:{color:'#5b2a14',font:'Monospace',weight:700,align:'center',x:36,y:80,size:4.5,sh:0},qr:{x:66,y:16,size:28}}}
   };
   return {
-    tab:SESS?(SESS.role==='gatekeeper'?'gate':SESS.role==='producer'?'tickets':'design'):'design', user:SESS, guest:GUEST, request:REQUEST, buy:BUY, sell:SELL, SALES, buyForm:{name:'',phone:'',qty:1}, buyErr:'', buyAgree:false, buyQty:{GEN:1,VIP:1,FULL:1,SEAT:1}, buyKinds:[{k:'GEN',title:'GEN',desc:'General admission',per:'per ticket',qtyLabel:'Tickets',max:10},{k:'VIP',title:'VIP',desc:'VIP area access',per:'per ticket',qtyLabel:'Tickets',max:10},{k:'FULL',title:'TABLE · Full table',desc:'A whole table of 8 seats for one buyer',per:'per table',qtyLabel:'Tables',max:10},{k:'SEAT',title:'TABLE · Shared seat',desc:'Individual seats on a shared table with other guests',per:'per seat',qtyLabel:'Seats',max:8}], gt:null, gErr:'', requestTiers:[{name:'GEN',price:50000},{name:'VIP',price:100000},{name:'TABLE',price:3000000}], requestTier:'GEN', trackerPrices:{GEN:50000,VIP:100000,TABLE:3000000}, requestForm:{name:'',phone:'',email:'',payment:'Mobile Money',paymentPhone:'',cardNumber:'',expiry:'',cvv:''}, requestBusy:false, requestMessage:'', requestOk:false, requestTicket:null, lu:'', lp:'', showPw:false, loginErr:'', loginBusy:false, staff:[], nu:'', np:'', nr:'gatekeeper', staffMsg:'', staffOk:true, appUrl:localStorage.getItem(AU)||'', cloud:'offline', cloudErr:'', pending:[], syncing:false, flushing:false, tickets:[], designProfiles:{standard:defaultTpl(),complimentary:defaultTpl()}, get tpl(){ return this.designProfiles[this.designProfileKey(this.pTier)]; }, set tpl(v){ this.designProfiles[this.designProfileKey(this.pTier)]=v; }, pTier:'VIP', pName:'Amina Nakato', dTab:'canvas', selKey:'title', view:'edit', guides:null, tilt:{rx:0,ry:0,gx:50,gy:50}, presets:PRESETS, fonts:FONTS,
+    tab:SESS?(SESS.role==='gatekeeper'?'gate':SESS.role==='producer'?'tickets':'design'):'design', user:SESS, guest:GUEST, request:REQUEST, buy:BUY, sell:SELL, bundle:BUNDLE_ROUTE, bundleItems:BUNDLE, bundleTickets:[], bundleBusy:false, bundleErr:'', bundleMessage:'', tableShareSel:{}, SALES, buyForm:{name:'',phone:'',qty:1}, buyErr:'', buyAgree:false, buyQty:{GEN:1,VIP:1,FULL:1,SEAT:1}, buyKinds:[{k:'GEN',title:'GEN',desc:'General admission',per:'per ticket',qtyLabel:'Tickets',max:10},{k:'VIP',title:'VIP',desc:'VIP area access',per:'per ticket',qtyLabel:'Tickets',max:10},{k:'FULL',title:'TABLE · Full table',desc:'A whole table of 8 seats for one buyer',per:'per table',qtyLabel:'Tables',max:10},{k:'SEAT',title:'TABLE · Shared seat',desc:'Individual seats on a shared table with other guests',per:'per seat',qtyLabel:'Seats',max:8}], gt:null, gErr:'', requestTiers:[{name:'GEN',price:50000},{name:'VIP',price:100000},{name:'TABLE',price:3000000}], requestTier:'GEN', trackerPrices:{GEN:50000,VIP:100000,TABLE:3000000}, requestForm:{name:'',phone:'',email:'',payment:'Mobile Money',paymentPhone:'',cardNumber:'',expiry:'',cvv:''}, requestBusy:false, requestMessage:'', requestOk:false, requestTicket:null, lu:'', lp:'', showPw:false, loginErr:'', loginBusy:false, staff:[], nu:'', np:'', nr:'gatekeeper', staffMsg:'', staffOk:true, appUrl:localStorage.getItem(AU)||'', cloud:'offline', cloudErr:'', pending:[], syncing:false, flushing:false, tickets:[], designProfiles:{standard:defaultTpl(),complimentary:defaultTpl()}, get tpl(){ return this.designProfiles[this.designProfileKey(this.pTier)]; }, set tpl(v){ this.designProfiles[this.designProfileKey(this.pTier)]=v; }, pTier:'VIP', pName:'Amina Nakato', dTab:'canvas', selKey:'title', view:'edit', guides:null, tilt:{rx:0,ry:0,gx:50,gy:50}, presets:PRESETS, fonts:FONTS,
     tablesMeta:[], tbl:{no:'',kind:'full',qty:1,buyer:''}, tblBusy:false, tblOpen:null, tblAll:false, tblShowAll:false,
     gTier:'GEN', gQty:10, gName:'', busy:false, q:'', fTier:'', fStatus:'', qView:'queue', sel:{},
   gState:'', gPayload:'', gSeconds:0, gTtlPercent:0, gOnline:true, gDevice:'', gTtl:30, gTimer:null, gHeartTimer:null, gRefreshTimer:null, gTokenTimer:null,
@@ -1519,7 +1556,7 @@ function app(){
       this.$watch('tab',v=>{ if(!this.user) return; if(!this.can(v)){ this.tab=this.tabs[0][0]; return; } v==='gate'?this.$nextTick(()=>this.startScan()):this.stopScan(); });
       try{ this.pending=JSON.parse(localStorage.getItem(PQ)||'[]'); }catch(e){}
       window.addEventListener('hashchange',()=>location.reload());
-      if(this.guest) this.guestInit(); else if(this.user) this.boot();
+      if(this.guest) this.guestInit(); else if(this.bundle) this.bundleInit(); else if(this.user) this.boot();
     },
     defaultTpl,
     cloneTpl(t){ return JSON.parse(JSON.stringify(t)); },
@@ -1597,7 +1634,10 @@ function app(){
       catch(e){ alert('Could not set table type: '+(e.message||'')); }
     },
     printTable(tb){ if(tb.kind==='full'){ this.openTableSale(tb); return; } const l=tb.ts.filter(t=>this.printable(t)&&!t.holdNote); if(!l.length){ alert('Nothing left to print on this table.'); return; } this.printTickets(l); },
-    shareTable(tb){ if(tb.kind==='full'){ this.openTableSale(tb); return; } const l=tb.ts.filter(t=>this.printable(t)&&!t.holdNote); if(!l.length){ alert('Nothing left to share on this table.'); return; } this.shareSelected(l); },
+    tableSelected(tb){ return tb.ts.filter(t=>this.tableShareSel[t.number]&&t.status==='Unused'&&!t.holdNote); },
+    toggleTableShare(t,checked){ if(!t||t.status==='Used'||t.holdNote) return; if(checked) this.tableShareSel[t.number]=true; else delete this.tableShareSel[t.number]; },
+    shareTableSelected(tb){ return this.shareBundleTickets(this.tableSelected(tb),`Table ${tb.no} selected seats`,tb.no); },
+    shareTable(tb){ const l=tb.ts.filter(t=>t.status==='Unused'&&!t.holdNote); if(!l.length){ alert('Nothing is available to share on this table.'); return; } return this.shareBundleTickets(l,`Table ${tb.no}`,tb.no); },
     addSeat(tb){ this.tbl.no=tb.no; this.tbl.kind='shared'; this.tbl.qty=1; window.scrollTo({top:0,behavior:'smooth'}); },
     /* ---------- sales QR, public buy page, seller flow ---------- */
     baseUrl(){ return (this.appUrl||(/^https?:$/.test(location.protocol)?location.origin+location.pathname:'')).replace(/#.*$/,''); },
@@ -2287,6 +2327,58 @@ function app(){
       }
       return b.split('#')[0].split('?')[0]+`#/t/${t.number}.${t.code}`;
     },
+    bundleUrl(list){
+      if(!Array.isArray(list)||!list.length||list.length>8) return '';
+      const first=this.link(list[0]); if(!first) return '';
+      const items=list.map(t=>({number:t.number,code:t.code,tableId:t.tableId,seatNo:t.seatNo}));
+      const encoded=btoa(JSON.stringify(items)).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+      const url=first.split('#')[0]+'#/bundle/'+encoded;
+      return url.length<=8192?url:'';
+    },
+    async shareBundleTickets(list,label,tableNo){
+      const chosen=(Array.isArray(list)?list:[]).filter(t=>t&&t.status==='Unused'&&!t.holdNote).slice(0,8);
+      if(!chosen.length){ alert('No unused seats are available to share.'); return; }
+      if(chosen.some(t=>t.printed&&!t.shared)&&!confirm('One or more tickets were already printed. Sharing them digitally creates a second usable copy. Continue?')) return;
+      const url=this.bundleUrl(chosen); if(!url) return;
+      const useAtomicDispatch=Number.isInteger(Number(tableNo))&&Number(tableNo)>0&&!!sb&&!!this.user;
+      const serverList=useAtomicDispatch?chosen.filter(t=>!t.shared&&!t.printed):[];
+      if(serverList.length){
+        try{
+          const checked=await this.dispatchShare(serverList,[],'','check');
+          if((checked.refused||[]).length){ alert('Some seats were already given out from another device: '+checked.refused.join(', ')+'. Nothing was sent. Refresh the Table Manager and try again.'); return; }
+        }catch(e){ alert('Could not verify the seats with the server. Nothing was sent.'); return; }
+      }
+      const title=label+' tickets', text=label+': '+chosen.length+' individual ticket(s). Open this link to distribute seats:';
+      try{
+        if(navigator.share) await navigator.share({title,text,url});
+        else{
+          try{ await navigator.clipboard.writeText(text+'\n'+url); }
+          catch(e){ if(prompt('Copy this ticket bundle link:',url)===null) return; }
+        }
+      }catch(e){ if(e&&e.name==='AbortError') return; alert('Could not complete the share action. No tickets were marked Shared.'); return; }
+      if(!confirm('Did you share/send '+chosen.length+' ticket(s) successfully?\n\nOK = mark as Shared.\nCancel = leave ticket statuses unchanged.')) return;
+      if(useAtomicDispatch&&serverList.length){
+        try{
+          const dispatched=await this.dispatchShare(serverList,[],'','share');
+          (dispatched.ok||[]).forEach(o=>{ const ticket=this.tickets.find(t=>t.number===o.number); if(ticket){ ticket.shared=true; ticket.sharedAt=o.token_updated_at||new Date().toISOString(); ticket.activeToken=o.active_token; ticket.tokenUpdatedAt=o.token_updated_at; delete this.sel[ticket.number]; } });
+          if((dispatched.refused||[]).length) alert('Some seats were given out from another device while sharing: '+dispatched.refused.join(', ')+'. Check those tickets before sending them again.');
+        }catch(e){ alert('The bundle was shared, but the server could not record the tickets. Refresh the Table Manager before sharing again.'); return; }
+      }
+      chosen.forEach(t=>{ if(!t.shared&&(!useAtomicDispatch||t.printed)) this.markShared(t); delete this.tableShareSel[t.number]; });
+    },
+    async copyBundleLink(ticket){
+      const url=this.link(ticket); if(!url) return;
+      try{ await navigator.clipboard.writeText(url); this.bundleMessage='Link copied for '+ticket.number+'.'; }
+      catch(e){ if(prompt('Copy this ticket link:',url)!==null) this.bundleMessage='Link ready for '+ticket.number+'.'; }
+    },
+    async shareBundleSeat(ticket){
+      const url=this.link(ticket); if(!url) return;
+      try{
+        if(navigator.share) await navigator.share({title:'Ticket '+ticket.number,text:'Individual seat ticket '+ticket.number,url});
+        else await navigator.clipboard.writeText(url);
+      }catch(e){ if(e&&e.name==='AbortError') return; alert('Could not complete the share action.'); return; }
+      if(confirm('Did you share/send ticket '+ticket.number+' successfully?')) this.bundleMessage='Share confirmed for '+ticket.number+'.';
+    },
     async shareTicket(t,again=false){
       if((t.shared&&!again)||(!t.shared&&t.status!=='Unused')) return;
       if(!again&&t.printed&&!confirm(t.number+' was already printed. Sharing it digitally creates a second usable copy. Share anyway?')) return;
@@ -2349,6 +2441,25 @@ function app(){
         this.requestTicket=created.data; this.requestOk=true; this.requestMessage=`Payment received: ${this.formatUgx(this.requestPrice)}. Ticket ${number} was created.`;
       }catch(e){ this.requestOk=false; this.requestMessage='The ticket could not be created. Please try again.'; }
       this.requestBusy=false;
+    },
+    async bundleInit(){
+      if(!this.bundleItems.length){ this.bundleErr='This ticket bundle link is invalid or expired.'; return; }
+      if(!sb){ this.bundleErr='Could not load these tickets. Check your connection.'; return; }
+      this.bundleBusy=true;
+      try{
+        const numbers=this.bundleItems.map(item=>item.number);
+        const r=await sb.from('tickets').select('number, tier, code, buyer, status, created_at, used_at, printed, shared, active_token, token_updated_at, table_no, seat_no').in('number',numbers);
+        if(r.error) throw r.error;
+        const rows=new Map((Array.isArray(r.data)?r.data:[]).map(row=>[row.number,row]));
+        this.bundleTickets=this.bundleItems.map(item=>{
+          const row=rows.get(item.number);
+          if(!row||String(row.code||'').toUpperCase()!==item.code.toUpperCase()||Number(row.table_no)!==Number(item.tableId)||Number(row.seat_no)!==Number(item.seatNo)) return null;
+          return this.fromRow(row);
+        }).filter(Boolean);
+        if(!this.bundleTickets.length) this.bundleErr='No valid tickets were found in this bundle.';
+        else if(this.bundleTickets.length!==this.bundleItems.length) this.bundleErr='Some tickets in this bundle could not be loaded.';
+      }catch(e){ this.bundleErr='Could not load these tickets. Check your connection and try again.'; }
+      this.bundleBusy=false;
     },
     async guestInit(){
       if(!sb){ this.gErr='Could not load this ticket. Check your connection.'; return; }
