@@ -488,7 +488,7 @@
       <div class="flex gap-2 ml-auto flex-wrap justify-end">
         <button class="btn bg-sky-600 hover:bg-sky-700 text-white text-xs font-medium px-3 py-2" @click="shareSelected()" :disabled="!shareCount" x-text="shareCount?`Share Selected (${shareCount}/8)`:'Share Selected'"></button>
         <select x-model="qView" class="inp !w-48 bg-white" aria-label="Ticket view"><option value="queue">Print queue (not shared / printed)</option><option value="all">All tickets (inventory)</option></select>
-        <span class="text-xs text-stone-500" x-show="qView==='queue'&&hiddenCount" x-text="hiddenCount+' shared/printed hidden'"></span>
+        <button class="text-xs text-sky-700 underline" x-show="qView==='queue'&&hiddenCount" @click="qView='all'" x-text="hiddenCount+' shared/printed hidden — show all tickets'"></button>
         <button class="btn bg-white hover:bg-stone-100 text-stone-700 text-xs font-medium px-3 py-2" @click="filtered.filter(t=>printable(t)).forEach(t=>sel[t.number]=true)">Select Shown</button>
         <button class="btn bg-white hover:bg-stone-100 text-stone-700 text-xs font-medium px-3 py-2" @click="filtered.filter(t=>printable(t)).forEach(t=>sel[t.number]=true)">Select Unprinted</button>
         <button class="btn bg-white hover:bg-rose-50 text-rose-600 text-xs font-medium px-3 py-2 border-stone-200" @click="sel={}">Clear Selection</button>
@@ -546,6 +546,10 @@
         </tbody>
       </table>
     </div>
+  </div>
+  <div class="card mt-5" x-show="history.length">
+    <div class="flex items-center justify-between gap-3 flex-wrap mb-3"><h3 class="font-semibold text-stone-800">Printed &amp; Shared History</h3><span class="text-xs text-stone-500" x-text="history.length+' actions'"></span></div>
+    <div class="overflow-x-auto max-h-64 overflow-y-auto"><table class="w-full text-sm text-left"><thead class="text-xs uppercase text-stone-500"><tr><th class="p-2">Serial Number</th><th class="p-2">Tier</th><th class="p-2">Action</th><th class="p-2">Timestamp</th><th class="p-2 text-right">Quick action</th></tr></thead><tbody class="divide-y divide-stone-200"><template x-for="(entry,index) in history" :key="entry.id||index"><tr><td class="p-2 font-mono" x-text="entry.number"></td><td class="p-2" x-text="tierLabel(entry.tier)"></td><td class="p-2" x-text="entry.action"></td><td class="p-2 text-xs text-stone-500" x-text="fmt(entry.timestamp)"></td><td class="p-2 text-right whitespace-nowrap"><button class="btn bg-white px-2 py-1 border border-sky-300 text-sky-700 text-xs" @click="historyAction(entry,'share')">Share again</button> <button class="btn bg-white px-2 py-1 border border-stone-300 text-xs" @click="historyAction(entry,'print')">Print</button></td></tr></template></tbody></table></div>
   </div>
 </section>
 
@@ -1424,7 +1428,7 @@ function app(){
         serial:{color:'#5b2a14',font:'Monospace',weight:700,align:'center',x:36,y:80,size:4.5,sh:0},qr:{x:66,y:16,size:28}}}
   };
   return {
-    tab:SESS?(SESS.role==='gatekeeper'?'gate':SESS.role==='producer'?'tickets':'design'):'design', user:SESS, guest:GUEST, request:REQUEST, buy:BUY, sell:SELL, SALES, buyForm:{name:'',phone:'',qty:1}, buyErr:'', buyAgree:false, buyQty:{GEN:1,VIP:1,FULL:1,SEAT:1}, buyKinds:[{k:'GEN',title:'GEN',desc:'General admission',per:'per ticket',qtyLabel:'Tickets',max:10},{k:'VIP',title:'VIP',desc:'VIP area access',per:'per ticket',qtyLabel:'Tickets',max:10},{k:'FULL',title:'TABLE · Full table',desc:'A whole table of 8 seats for one buyer',per:'per table',qtyLabel:'Tables',max:10},{k:'SEAT',title:'TABLE · Shared seat',desc:'Individual seats on a shared table with other guests',per:'per seat',qtyLabel:'Seats',max:8}], gt:null, gErr:'', requestTiers:[{name:'GEN',price:50000},{name:'VIP',price:100000},{name:'TABLE',price:3000000}], requestTier:'GEN', requestForm:{name:'',phone:'',email:'',payment:'Mobile Money',paymentPhone:'',cardNumber:'',expiry:'',cvv:''}, requestBusy:false, requestMessage:'', requestOk:false, requestTicket:null, lu:'', lp:'', showPw:false, loginErr:'', loginBusy:false, staff:[], nu:'', np:'', nr:'gatekeeper', staffMsg:'', staffOk:true, appUrl:localStorage.getItem(AU)||'', cloud:'offline', cloudErr:'', pending:[], syncing:false, flushing:false, tickets:[], tpl:defaultTpl(), pTier:'VIP', pName:'Amina Nakato', dTab:'canvas', selKey:'title', view:'edit', guides:null, tilt:{rx:0,ry:0,gx:50,gy:50}, presets:PRESETS, fonts:FONTS,
+    tab:SESS?(SESS.role==='gatekeeper'?'gate':SESS.role==='producer'?'tickets':'design'):'design', user:SESS, guest:GUEST, request:REQUEST, buy:BUY, sell:SELL, SALES, buyForm:{name:'',phone:'',qty:1}, buyErr:'', buyAgree:false, buyQty:{GEN:1,VIP:1,FULL:1,SEAT:1}, buyKinds:[{k:'GEN',title:'GEN',desc:'General admission',per:'per ticket',qtyLabel:'Tickets',max:10},{k:'VIP',title:'VIP',desc:'VIP area access',per:'per ticket',qtyLabel:'Tickets',max:10},{k:'FULL',title:'TABLE · Full table',desc:'A whole table of 8 seats for one buyer',per:'per table',qtyLabel:'Tables',max:10},{k:'SEAT',title:'TABLE · Shared seat',desc:'Individual seats on a shared table with other guests',per:'per seat',qtyLabel:'Seats',max:8}], gt:null, gErr:'', requestTiers:[{name:'GEN',price:50000},{name:'VIP',price:100000},{name:'TABLE',price:3000000}], requestTier:'GEN', requestForm:{name:'',phone:'',email:'',payment:'Mobile Money',paymentPhone:'',cardNumber:'',expiry:'',cvv:''}, requestBusy:false, requestMessage:'', requestOk:false, requestTicket:null, lu:'', lp:'', showPw:false, loginErr:'', loginBusy:false, staff:[], nu:'', np:'', nr:'gatekeeper', staffMsg:'', staffOk:true, appUrl:localStorage.getItem(AU)||'', cloud:'offline', cloudErr:'', pending:[], syncing:false, flushing:false, tickets:[], history:[], tpl:defaultTpl(), pTier:'VIP', pName:'Amina Nakato', dTab:'canvas', selKey:'title', view:'edit', guides:null, tilt:{rx:0,ry:0,gx:50,gy:50}, presets:PRESETS, fonts:FONTS,
     tablesMeta:[], tbl:{no:'',kind:'full',qty:1,buyer:''}, tblBusy:false, tblOpen:null, tblAll:false, tblShowAll:false,
     gTier:'GEN', gQty:10, gName:'', busy:false, q:'', fTier:'', fStatus:'', qView:'queue', sel:{},
   gState:'', gPayload:'', gSeconds:0, gTtlPercent:0, gOnline:true, gDevice:'', gTtl:30, gTimer:null, gHeartTimer:null, gRefreshTimer:null, gTokenTimer:null,
@@ -1438,6 +1442,7 @@ function app(){
       this.$watch('perSheet',v=>{ if(Number.isInteger(v)&&v>0) try{ localStorage.setItem('qf_perSheet',String(v)); }catch(e){} });
       this.$watch('paper',v=>{ try{ localStorage.setItem('qf_paper',String(v)); }catch(e){} });
       try{ this.tickets=this.cleanTickets(JSON.parse(localStorage.getItem(DB)||'[]')); }catch(e){ this.tickets=[]; }
+      try{ this.history=JSON.parse(localStorage.getItem('gatekeeper.ticket.history.v1')||'[]'); if(!Array.isArray(this.history)) this.history=[]; }catch(e){ this.history=[]; }
       try{ const t=JSON.parse(localStorage.getItem(TP)||'null'); if(t) this.tpl=this.mergeTpl(t); }catch(e){}
       this.$watch('tickets',v=>this.save(DB,v));
       this.$watch('tpl',v=>{ if(this.guest) return; this.save(TP,v); if(!quiet) this.designChanged(); });
@@ -1862,7 +1867,7 @@ function app(){
       this.printHTML=h;
       setTimeout(()=>{ window.print(); setTimeout(()=>{
         if(confirm(`Did ${list.length} ticket${list.length>1?'s':''} print successfully?\n\nOK = yes, mark as printed.\nCancel = no, keep them in the print queue.`)){
-          list.forEach(t=>{ t.printed=true; delete this.sel[t.number]; }); this.queue({op:'printed',numbers:list.map(t=>t.number)});
+          list.forEach(t=>{ t.printed=true; delete this.sel[t.number]; this.recordHistory(t,'Printed'); }); this.queue({op:'printed',numbers:list.map(t=>t.number)});
           if(this.sell){ this.sell.last=list.map(t=>t.number); this.sell.printedOk=true; if((this.sell.rest||[]).length) this.holdSeats(this.sell.rest,this.sell.holdNote); }
         }
       },400); },250);
@@ -2179,41 +2184,52 @@ function app(){
       return b.split('#')[0].split('?')[0]+`#/t/${t.number}.${t.code}`;
     },
     async shareTicket(t){
-      if(t.shared||t.status!=='Unused') return;
+      if(!t||t.status!=='Unused') return;
       if(t.printed&&!confirm(t.number+' was already printed. Sharing it digitally creates a second usable copy. Share anyway?')) return;
       const u=this.link(t); if(!u) return;
       const text=`Your ${t.tier} ticket${t.buyer?' for '+t.buyer:''} (${t.number}). Show this QR code at the gate: `;
       try{
         if(navigator.share) await navigator.share({title:'Digital ticket '+t.number,text,url:u});
-        else{ window.open('https://wa.me/?text='+encodeURIComponent(text+u),'_blank'); if(!confirm('Did you send '+t.number+' on WhatsApp?\n\nOK = yes, mark as shared.\nCancel = no, keep it unshared.')) return; }
-        this.markShared(t);
-      }catch(e){}
+        else { const popup=window.open('https://wa.me/?text='+encodeURIComponent(text+u),'_blank','noopener,noreferrer'); if(!popup) return; }
+        if(confirm('Did you complete sharing '+t.number+'?\n\nOK = mark as shared.\nCancel = leave it unshared.')) this.markShared(t);
+      }catch(e){ if(e&&e.name==='AbortError') return; }
     },
     async shareSelected(list){
       const chosen=Array.isArray(list)?list.filter(t=>this.printable(t)):this.tickets.filter(t=>this.sel[t.number]&&this.printable(t));
       if(!chosen.length) return;
       if(chosen.length>8){ alert('You can share a maximum of 8 tickets at once.'); return; }
-      const links=chosen.map(t=>`${t.number}: ${this.link(t)}`).join('\n');
-      const ask=()=>confirm('Links for '+chosen.length+' ticket(s) were copied. Did you send them?\n\nOK = yes, mark as shared.\nCancel = no, keep them unshared.');
-      let sent=false;
+      const ticketLinks=chosen.map(t=>({ticket:t,url:this.link(t)}));
+      if(ticketLinks.some(x=>!x.url)) return;
+      const links=ticketLinks.map(x=>`${x.ticket.number}: ${x.url}`).join('\n');
       try{
-        if(navigator.share){ await navigator.share({title:`${chosen.length} digital tickets`,text:'Digital tickets\n'+links}); sent=true; }
-        else{ await navigator.clipboard.writeText(links); sent=ask(); }
-      }catch(e){
-        if(e&&e.name==='AbortError') return;
-        try{ await navigator.clipboard.writeText(links); sent=ask(); }catch(_){}
-      }
-      if(sent) chosen.forEach(t=>this.markShared(t));
+        if(navigator.share) await navigator.share({title:`${chosen.length} digital tickets`,text:'Digital tickets\n'+links});
+        else { await navigator.clipboard.writeText(links); window.open('https://wa.me/?text='+encodeURIComponent(links),'_blank','noopener,noreferrer'); }
+        if(confirm('Did you complete sharing these '+chosen.length+' ticket(s)?\n\nOK = mark as shared.\nCancel = leave them unshared.')) chosen.forEach(t=>this.markShared(t));
+      }catch(e){ if(e&&e.name==='AbortError') return; }
     },
     async copyLink(t){
       if(!t.shared&&t.printed&&!confirm(t.number+' was already printed. Copying a digital link creates a second usable copy. Continue?')) return;
       const u=this.link(t); if(!u) return;
       try{ await navigator.clipboard.writeText(u); }catch(e){ if(prompt('Copy this ticket link:',u)===null) return; }
-      this.markShared(t);
+      if(confirm('Did you complete sharing '+t.number+'?\n\nOK = mark as shared.\nCancel = leave it unshared.')) this.markShared(t);
+    },
+    recordHistory(t,action){
+      if(!t) return;
+      this.history.unshift({id:this.rnd(8),number:t.number,tier:t.tier,action,timestamp:Date.now()});
+      this.history=this.history.slice(0,500);
+      try{ localStorage.setItem('gatekeeper.ticket.history.v1',JSON.stringify(this.history)); }catch(e){}
+    },
+    async historyAction(entry,action){
+      const t=this.tickets.find(x=>x.number===entry.number); if(!t) return;
+      if(action==='share') return this.shareTicket(t);
+      if(t.printed) return this.reprint(t);
+      this.printTickets([t]);
     },
     markShared(t){
-      if(t.shared||t.status!=='Unused') return;
+      if(!t||t.status!=='Unused') return;
+      if(t.shared){ this.recordHistory(t,'Shared'); return; }
       t.shared=true; delete this.sel[t.number]; t.activeToken=this.rnd(24); t.tokenUpdatedAt=new Date().toISOString();
+      this.recordHistory(t,'Shared');
       this.queue({op:'shared',numbers:[t.number],tokens:[{number:t.number,activeToken:t.activeToken,tokenUpdatedAt:t.tokenUpdatedAt}]});
     },
     get requestPrice(){ return this.requestTiers.find(x=>x.name===this.requestTier)?.price||0; },
