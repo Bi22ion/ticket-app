@@ -164,7 +164,7 @@
           <button :data-tip="tip" @click="view=v" class="px-3 py-1.5 rounded-md text-xs font-medium transition-all duration-300" :class="view===v?'bg-sky-500 text-white shadow':'text-stone-400 hover:text-white'" x-text="l"></button>
         </template>
       </div>
-      <select x-model="pTier" class="dinp !w-auto" aria-label="Preview tier"><option value="GEN">GEN</option><option value="VIP">VIP</option><option value="TABLE">TABLE</option><option value="COMP-GEN">COMPLIMENTARY · GEN</option><option value="COMP-VIP">COMPLIMENTARY · VIP</option><option value="SPECIAL_GUEST">Special Guests</option></select>
+      <select x-model="pTier" class="dinp !w-auto" aria-label="Preview tier"><option value="GEN">GEN</option><option value="VIP">VIP</option><option value="TABLE">TABLE</option><option value="COMP-GEN">COMPLIMENTARY · GEN</option><option value="COMP-VIP">COMPLIMENTARY · VIP</option><option value="SPECIAL_GUEST">Special Guest</option></select>
       <input x-model="pName" class="dinp !w-40" placeholder="Internal note (not printed)" aria-label="Internal note">
     </div>
     <div class="rounded-xl p-4 sm:p-8 min-h-[320px] flex items-center justify-center" style="background-color:#12151b;background-image:radial-gradient(#2a2f3a 1px,transparent 1px);background-size:18px 18px">
@@ -223,8 +223,8 @@
         <div class="space-y-2 border-t border-stone-700 pt-3">
           <div class="dlbl">Tier colours (each tier gets its own background)</div>
           <template x-for="k in ['GEN','VIP','TABLE','SPECIAL_GUEST']" :key="k">
-            <div class="flex items-center gap-2"><span class="dlbl w-24" x-text="k==='SPECIAL_GUEST'?'Special Guests':k"></span>
-              <input type="color" :value="(tpl.tierColors||{})[k]" @input="tpl.tierColors={...(tpl.tierColors||{}),[k]:$event.target.value}" class="h-9 flex-1 rounded" :aria-label="k+' colour'"></div>
+            <div class="flex items-center gap-2"><span class="dlbl w-24" x-text="k==='SPECIAL_GUEST'?'Special Guest':k"></span>
+              <input type="color" :value="(tpl.tierColors||{})[k]" @input="tpl.tierColors={...(tpl.tierColors||{}),[k]:$event.target.value}" class="h-9 flex-1 rounded" :aria-label="(k==='SPECIAL_GUEST'?'Special Guest':k)+' colour'"></div>
           </template>
           <label class="dlbl">Colour strength <span class="float-right text-stone-300" x-text="Math.round((tpl.tierOp??.92)*100)+'%'"></span>
             <input type="range" min="0" max="1" step="0.05" x-model.number="tpl.tierOp"></label>
@@ -425,12 +425,12 @@
   <option value="TABLE">TABLE</option>
   <option value="COMP-GEN">COMPLIMENTARY · GEN</option>
   <option value="COMP-VIP">COMPLIMENTARY · VIP</option>
-  <option value="SPECIAL_GUEST">Special Guests</option>
+  <option value="SPECIAL_GUEST">Special Guest</option>
         </select>
       </label>
       <label class="lbl font-medium text-stone-700">Quantity (Batch Count) 
         <input type="number" min="1" :max="gTier==='SPECIAL_GUEST'?specialGuestStats.remaining:5000" x-model.number="gQty" class="inp mt-1.5 focus:ring-2 focus:ring-sky-500">
-        <span x-show="gTier==='SPECIAL_GUEST'" class="mt-1 block text-xs text-emerald-700" x-text="specialGuestStats.remaining+' of 80 Special Guests remaining'"></span>
+        <span x-show="gTier==='SPECIAL_GUEST'" class="mt-1 block text-xs text-emerald-700" x-text="specialGuestStats.remaining+' of 80 Special Guest remaining'"></span>
       </label>
       <button class="btn-dark w-full py-2.5 font-medium shadow-sm transition-transform active:scale-98 flex items-center justify-center gap-2" :disabled="busy||(gTier==='SPECIAL_GUEST'&&specialGuestStats.remaining===0)" @click="generate()">
         <span x-show="busy" class="animate-spin inline-block w-4 h-4 border-2 border-white border-t-transparent rounded-full"></span>
@@ -489,7 +489,7 @@
   <option value="TABLE">TABLE</option>
   <option value="COMP-GEN">COMPLIMENTARY · GEN</option>
   <option value="COMP-VIP">COMPLIMENTARY · VIP</option>
-  <option value="SPECIAL_GUEST">Special Guests</option>
+  <option value="SPECIAL_GUEST">Special Guest</option>
       </select>
       <select x-model="fStatus" class="inp !w-36 bg-white" aria-label="Filter by status">
         <option value="">All Statuses</option>
@@ -782,7 +782,7 @@ begin
   perform pg_advisory_xact_lock(hashtext('seq_' || p_tier));
   select coalesce(max(substring(number from '([0-9]+)$')::int), 0) into cur from tickets where tier = p_tier and number ~ '^(COMP-)?[A-Z_]+-[0-9]+[[:>:]]';
   cur := greatest(cur, coalesce((select last from ticket_counters where tier = p_tier), 0));
-  if p_tier = 'SPECIAL_GUEST' and cur + p_qty > 80 then raise exception 'Special Guests allocation is limited to 80 tickets'; end if;
+  if p_tier = 'SPECIAL_GUEST' and cur + p_qty > 80 then raise exception 'Special Guest allocation is limited to 80 tickets'; end if;
   insert into ticket_counters (tier, last) values (p_tier, cur + p_qty) on conflict (tier) do update set last = cur + p_qty;
   return cur + 1;  -- first serial of the reserved block
 end $$;
@@ -1164,11 +1164,11 @@ select 'OK - Gatekeeper database is fully installed' as status;
       <div><h3 class="font-bold text-stone-800 text-sm">Ticket &amp; Money Tracker</h3><p class="text-xs text-stone-500 mt-1">Live counts from ticket records. Scans update remaining counts automatically.</p></div>
       <span class="text-xs font-semibold rounded-full bg-stone-100 text-stone-700 px-3 py-1" x-text="ticketMoney.total+' tickets created'"></span>
     </div>
-    <div class="grid grid-cols-2 lg:grid-cols-4 gap-3" aria-label="Special Guests allocation summary">
-      <div class="rounded-lg border border-sky-200 bg-sky-50 p-3"><div class="text-xs text-sky-800">Special Guests issued</div><div class="mt-1 font-bold text-sky-950" x-text="ticketMoney.specialGuests.issued+' / 80'"></div></div>
+    <div class="grid grid-cols-2 lg:grid-cols-4 gap-3" aria-label="Special Guest allocation summary">
+      <div class="rounded-lg border border-sky-200 bg-sky-50 p-3"><div class="text-xs text-sky-800">Special Guest issued</div><div class="mt-1 font-bold text-sky-950" x-text="ticketMoney.specialGuests.issued+' / 80'"></div></div>
       <div class="rounded-lg border border-sky-200 bg-sky-50 p-3"><div class="text-xs text-sky-800">Scanned / in</div><div class="mt-1 font-bold text-sky-950" x-text="ticketMoney.specialGuests.scanned"></div></div>
       <div class="rounded-lg border border-sky-200 bg-sky-50 p-3"><div class="text-xs text-sky-800">Allocation remaining</div><div class="mt-1 font-bold text-sky-950" x-text="ticketMoney.specialGuests.remaining+' of 80'"></div></div>
-      <div class="rounded-lg border border-sky-200 bg-sky-50 p-3"><div class="text-xs text-sky-800">Special Guests revenue</div><div class="mt-1 font-bold text-sky-950">UGX 0</div></div>
+      <div class="rounded-lg border border-sky-200 bg-sky-50 p-3"><div class="text-xs text-sky-800">Special Guest revenue</div><div class="mt-1 font-bold text-sky-950">UGX 0</div></div>
     </div>
     <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
       <template x-for="tier in ticketMoney.tiers" :key="tier.key">
@@ -1192,7 +1192,7 @@ select 'OK - Gatekeeper database is fully installed' as status;
     </div>
     <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs text-stone-600">
       <p class="rounded-lg bg-stone-50 p-3"><strong>Complimentary:</strong> <span x-text="ticketMoney.compGen+' GEN · '+ticketMoney.compVip+' VIP · 0 UGX revenue'"></span></p>
-      <p class="rounded-lg bg-sky-50 p-3 text-sky-900"><strong>Special Guests:</strong> <span x-text="ticketMoney.specialGuests.issued+' issued · '+ticketMoney.specialGuests.scanned+' scanned · '+ticketMoney.specialGuests.remaining+' of 80 remaining · UGX 0 revenue'"></span></p>
+      <p class="rounded-lg bg-sky-50 p-3 text-sky-900"><strong>Special Guest:</strong> <span x-text="ticketMoney.specialGuests.issued+' issued · '+ticketMoney.specialGuests.scanned+' scanned · '+ticketMoney.specialGuests.remaining+' of 80 remaining · UGX 0 revenue'"></span></p>
       <p class="rounded-lg bg-emerald-50 p-3 text-emerald-900"><strong>Total tracked money:</strong> <span x-text="formatTrackerMoney(ticketMoney.trackedRevenue)"></span><span class="block mt-1 text-emerald-800">Online issued revenue + scanned printed-ticket revenue; online scans are not counted twice.</span></p>
     </div>
   </section>
@@ -1559,7 +1559,7 @@ function app(){
     scanner:null, camError:'', result:null, locked:false, man:'',
     impMode:'merge', impDesign:true, msg:'', msgOk:true,
   access:{GEN:'General admission',VIP:'VIP area access',TABLE:'TABLE seating',SPECIAL_GUEST:'Special guest admission'},
-  tierLabel(t){ const n=typeof t==='string'?t:String(t&&t.number||''), tier=typeof t==='string'?t:(t&&t.tier)||''; const comp=n.match(/^COMP-(GEN|VIP)-/)||tier.match(/^COMP-(GEN|VIP)$/); if(/^SPECIAL_GUEST(?:-|$)/.test(n)||tier==='SPECIAL_GUEST') return 'SPECIAL GUESTS'; return comp?`COMPLIMENTARY · ${comp[1]}`:({GEN:'GEN',VIP:'VIP',TABLE:'TABLE'}[tier]||tier); },
+  tierLabel(t){ const n=typeof t==='string'?t:String(t&&t.number||''), tier=typeof t==='string'?t:(t&&t.tier)||''; const comp=n.match(/^COMP-(GEN|VIP)-/)||tier.match(/^COMP-(GEN|VIP)$/); if(/^SPECIAL_GUEST(?:-|$)/.test(n)||tier==='SPECIAL_GUEST') return 'SPECIAL GUEST'; return comp?`COMPLIMENTARY · ${comp[1]}`:({GEN:'GEN',VIP:'VIP',TABLE:'TABLE'}[tier]||tier); },
   tierBase(t){ const n=typeof t==='string'?t:String(t&&t.number||''), tier=typeof t==='string'?t:(t&&t.tier)||''; if(/^SPECIAL_GUEST(?:-|$)/.test(n)||tier==='SPECIAL_GUEST') return 'SPECIAL_GUEST'; const comp=n.match(/^COMP-(GEN|VIP)-/)||tier.match(/^COMP-(GEN|VIP)$/); return comp?comp[1]:tier; },
   ticketVariant(t){ const tier=typeof t==='string'?t:(t&&t.tier)||'',number=typeof t==='string'?t:String(t&&t.number||''); if(/^SPECIAL_GUEST(?:-|$)/.test(number)||tier==='SPECIAL_GUEST') return 'SPECIAL_GUEST'; return /^COMP-(GEN|VIP)-/.test(number)?`COMP-${t.tier}`:/^COMP-(GEN|VIP)$/.test(tier)?tier:tier; },
   designProfileKey(tier){ return tier==='SPECIAL_GUEST'?'specialGuest':String(tier||'').startsWith('COMP-')?'complimentary':'standard'; },
@@ -1885,7 +1885,7 @@ function app(){
           remainingOnline:online.filter(t=>t.status!=='Used').length,remainingPrinted:list.filter(t=>!t.shared&&t.printed&&t.status!=='Used').length,quotaRemaining:null};
       });
       const special=T.filter(t=>this.ticketVariant(t)==='SPECIAL_GUEST'), stats=this.specialGuestStats;
-      rows.push({key:'SPECIAL_GUEST',label:'Special Guests',created:special.length,online:special.filter(t=>t.shared).length,scanned:stats.scanned,printedScanned:special.filter(t=>!t.shared&&t.printed&&t.status==='Used').length,onlineRevenue:0,gateRevenue:0,remainingOnline:special.filter(t=>t.shared&&t.status!=='Used').length,remainingPrinted:special.filter(t=>!t.shared&&t.printed&&t.status!=='Used').length,quotaRemaining:stats.remaining});
+      rows.push({key:'SPECIAL_GUEST',label:'Special Guest',created:special.length,online:special.filter(t=>t.shared).length,scanned:stats.scanned,printedScanned:special.filter(t=>!t.shared&&t.printed&&t.status==='Used').length,onlineRevenue:0,gateRevenue:0,remainingOnline:special.filter(t=>t.shared&&t.status!=='Used').length,remainingPrinted:special.filter(t=>!t.shared&&t.printed&&t.status!=='Used').length,quotaRemaining:stats.remaining});
       const sum=k=>rows.reduce((n,r)=>n+r[k],0);
       return {tiers:tiers.map(([key,label])=>({key,label})),rows,total:T.length,online:sum('online'),scanned:T.filter(t=>t.status==='Used').length,
         printedScanned:sum('printedScanned'),remainingOnline:sum('remainingOnline'),remainingPrinted:sum('remainingPrinted'),
@@ -1898,7 +1898,7 @@ function app(){
       const by=k=>`${U.filter(t=>this.tierBase(t)===k).length}/${T.filter(t=>this.tierBase(t)===k).length}`;
       return [{l:'Generated',v:T.length},{l:'Scanned',v:U.length},{l:'Unused',v:T.length-U.length},
         {l:'GEN IN/TOTAL',v:by('GEN')},{l:'VIP IN/TOTAL',v:by('VIP')},{l:'TABLE IN/TOTAL',v:by('TABLE')},
-        {l:'SPECIAL GUESTS',v:`${special.scanned}/${special.issued} in · ${special.remaining}/80 left`}];
+        {l:'SPECIAL GUEST',v:`${special.scanned}/${special.issued} in · ${special.remaining}/80 left`}];
     },
 
     /* ---------- design studio ---------- */
@@ -2030,8 +2030,8 @@ function app(){
       if(baseTier==='TABLE'){ alert('TABLE tickets are issued from the Table Manager, so every ticket is linked to a table and seat (8 per table).'); return; }
       const n=Math.max(1,Math.min(baseTier==='SPECIAL_GUEST'?80:5000,parseInt(this.gQty)||1));
       if(baseTier==='SPECIAL_GUEST'){
-        if(n>this.specialGuestStats.remaining){ alert(`Only ${this.specialGuestStats.remaining} of the 80 Special Guests allocation remain.`); return; }
-        if(!sb||!navigator.onLine){ alert('Special Guests allocation requires a live cloud connection so the 80-ticket cap stays accurate across devices.'); return; }
+        if(n>this.specialGuestStats.remaining){ alert(`Only ${this.specialGuestStats.remaining} of the 80 Special Guest allocation remain.`); return; }
+        if(!sb||!navigator.onLine){ alert('Special Guest allocation requires a live cloud connection so the 80-ticket cap stays accurate across devices.'); return; }
       }
       this.busy=true;
       const p=baseTier;
