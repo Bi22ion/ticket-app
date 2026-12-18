@@ -376,8 +376,8 @@
           <div class="text-sm font-semibold mt-1" x-text="tb.seated+'/8 seated · '+tb.issued+'/8 issued'"></div>
           <div class="h-1.5 rounded bg-stone-200 mt-1 overflow-hidden"><div class="h-full bg-emerald-500" :style="'width:'+(tb.seated/8*100)+'%'"></div></div>
           <div class="flex flex-wrap gap-1.5 mt-2">
-            <button class="btn bg-white text-xs px-2.5 py-1 border border-stone-300" @click="printTable(tb)" :disabled="!tb.ts.some(x=>printable(x)&&(tb.kind==='full'||!x.holdNote))">Print table</button>
-            <button class="btn bg-white text-xs px-2.5 py-1 border border-sky-300 text-sky-700" @click="shareTable(tb)" :disabled="!tb.ts.some(x=>x.status==='Unused'&&!x.holdNote&&!x.shared)" x-text="tb.ts.filter(x=>x.status!=='Used').length&&tb.ts.filter(x=>x.status!=='Used').every(x=>x.shared)?'Table Shared · Locked':'Share table'"></button>
+            <button class="btn bg-white text-xs px-2.5 py-1 border border-stone-300" @click="printTable(tb)" :disabled="tableHandedOver(tb)||!tb.ts.some(x=>printable(x)&&(tb.kind==='full'||!x.holdNote))" x-text="tableHandedOver(tb)?'Handed over · Locked':'Print table'"></button>
+            <button class="btn bg-white text-xs px-2.5 py-1 border border-sky-300 text-sky-700" @click="shareTable(tb)" :disabled="tableHandedOver(tb)||!tb.ts.some(x=>x.status==='Unused'&&!x.holdNote&&!x.shared)" x-text="tableHandedOver(tb)?'Handed over · Locked':'Share table'"></button>
             <button class="btn bg-white text-xs px-2.5 py-1 border border-stone-300" x-show="tb.kind==='shared'&&tb.issued<8" @click="addSeat(tb)">Add seat</button>
             <button class="btn bg-white text-xs px-2.5 py-1 border border-stone-300" @click="tblOpen=(tblOpen===tb.no?null:tb.no)" x-text="tblOpen===tb.no?'Hide seats':'Seats'"></button>
           </div>
@@ -1626,7 +1626,7 @@ function app(){
     tableInfo(no){
       const ts=this.tickets.filter(t=>t.tableId===no).sort((a,b)=>a.seatNo-b.seatNo), m=this.tablesMeta.find(x=>x.table_no===no),
         kind=m?m.kind:'full', issued=ts.length, seated=ts.filter(t=>t.status==='Used').length;
-      const allIssuedShared=issued>0&&ts.every(t=>t.shared), status=allIssuedShared?'All issued seats shared · locked':issued>=8?(seated>=8?'Full: all 8 seated':'Full: all 8 issued'):issued===0?(kind==='shared'?'Shared table: available (0/8 issued)':'Not issued yet'):(kind==='shared'?`Available for sharing (${issued}/8 issued)`:'Incomplete full table');
+      const allIssuedShared=issued>0&&ts.every(t=>t.shared), handedOver=kind==='full'&&issued>=8&&ts.every(t=>t.shared||t.status==='Used'), status=handedOver?'Handed over · Locked':allIssuedShared?'All issued seats shared · locked':issued>=8?(seated>=8?'Full: all 8 seated':'Full: all 8 issued'):issued===0?(kind==='shared'?'Shared table: available (0/8 issued)':'Not issued yet'):(kind==='shared'?`Available for sharing (${issued}/8 issued)`:'Incomplete full table');
       return {no,kind,issued,seated,open:8-issued,status:ts.some(t=>t.holdNote)?status+' · '+ts.filter(t=>t.holdNote).length+' reserved':status,ts,avail:ts.filter(t=>this.printable(t)).length+(kind==='shared'?Math.max(0,8-issued):0),held:ts.filter(t=>t.holdNote).length,seats:[1,2,3,4,5,6,7,8].map(n=>({seat:n,t:ts.find(x=>x.seatNo===n)||null}))};
     },
     get tableList(){
@@ -1659,11 +1659,12 @@ function app(){
       try{ const r=await sb.rpc('table_set_kind',{p_token:this.user.token,p_table:no,p_kind:this.tbl.kind}); if(r.error) throw r.error; await this.loadTables(); this.tblOpen=no; }
       catch(e){ alert('Could not set table type: '+(e.message||'')); }
     },
-    printTable(tb){ if(tb.kind==='full'){ this.openTableSale(tb); return; } const l=tb.ts.filter(t=>this.printable(t)&&!t.holdNote); if(!l.length){ alert('Nothing left to print on this table.'); return; } this.printTickets(l); },
+    tableHandedOver(tb){ return !!tb&&tb.kind==='full'&&tb.issued>=8&&tb.ts.length===tb.issued&&tb.ts.every(t=>t.shared||t.status==='Used'); },
+    printTable(tb){ if(this.tableHandedOver(tb)) return; if(tb.kind==='full'){ this.openTableSale(tb); return; } const l=tb.ts.filter(t=>this.printable(t)&&!t.holdNote); if(!l.length){ alert('Nothing left to print on this table.'); return; } this.printTickets(l); },
     tableSelected(tb){ return tb.ts.filter(t=>this.tableShareSel[t.number]&&t.status==='Unused'&&!t.holdNote&&!t.shared); },
     toggleTableShare(t,checked){ if(!t||t.status==='Used'||t.holdNote||t.shared) return; if(checked) this.tableShareSel[t.number]=true; else delete this.tableShareSel[t.number]; },
     shareTableSelected(tb){ return this.shareBundleTickets(this.tableSelected(tb),`Table ${tb.no} selected seats`,tb.no); },
-    shareTable(tb){ const l=tb.ts.filter(t=>t.status==='Unused'&&!t.holdNote); if(!l.length){ alert('Nothing is available to share on this table.'); return; } return this.shareBundleTickets(l,`Table ${tb.no}`,tb.no); },
+    shareTable(tb){ if(this.tableHandedOver(tb)) return; const l=tb.ts.filter(t=>t.status==='Unused'&&!t.holdNote&&!t.shared); if(!l.length){ alert('Nothing is available to share on this table.'); return; } return this.shareBundleTickets(l,`Table ${tb.no}`,tb.no); },
     addSeat(tb){ this.tbl.no=tb.no; this.tbl.kind='shared'; this.tbl.qty=1; window.scrollTo({top:0,behavior:'smooth'}); },
     /* ---------- sales QR, public buy page, seller flow ---------- */
     baseUrl(){ return (this.appUrl||(/^https?:$/.test(location.protocol)?location.origin+location.pathname:'')).replace(/#.*$/,''); },
@@ -2380,7 +2381,7 @@ function app(){
         try{ const checked=await this.dispatchShare(serverList,[],'','check'); if((checked.refused||[]).length){ alert('Some seats have already been shared from another device. Nothing was sent. Refresh the Table Manager and try again.'); return; } }
         catch(e){ alert('Could not verify seats with the server. Nothing was sent.'); return; }
       }
-      const title=label+' tickets', text=label+': '+chosen.length+' ticket(s). See tickets';
+      const title=label+' tickets', text=label+': '+chosen.length+' ticket'+(chosen.length===1?'':'s')+'. Click to open '+(chosen.length===1?'ticket:':'tickets:');
       try{
         if(navigator.share) await navigator.share({title,text,url});
         else if(navigator.clipboard&&navigator.clipboard.writeText) await navigator.clipboard.writeText(text+'\n'+url);
@@ -2412,10 +2413,11 @@ function app(){
     },
     async shareBundleSeat(ticket){
       if(ticket.status==='Used'||this.isDistributed(ticket)) return;
+      if(!confirm('Send this seat to one recipient only. WhatsApp’s native recipient picker cannot limit how many people receive the link. Continue?')) return;
       const url=this.link(ticket); if(!url) return;
       try{
-        if(navigator.share) await navigator.share({title:'Ticket '+ticket.number,text:'Your individual seat ticket. Open your ticket:',url});
-        else if(navigator.clipboard&&navigator.clipboard.writeText) await navigator.clipboard.writeText('Your individual seat ticket. Open your ticket:\n'+url);
+        if(navigator.share) await navigator.share({title:'Ticket '+ticket.number,text:'Your individual seat ticket. Click to open ticket:',url});
+        else if(navigator.clipboard&&navigator.clipboard.writeText) await navigator.clipboard.writeText('Your individual seat ticket. Click to open ticket:\n'+url);
         else{ this.bundleMessage='Sharing is unavailable in this browser. No ticket status changed.'; return; }
       }catch(e){ if(e&&e.name==='AbortError') return; this.bundleMessage='Could not complete the share action. No ticket status changed.'; return; }
       if(!confirm('Did you share/send this ticket successfully? OK = mark as Distributed. Cancel = leave available.')) return;
@@ -2436,8 +2438,8 @@ function app(){
         catch(e){ alert('Could not verify this ticket with the server. Nothing was sent.'); return; }
       }
       try{
-        if(navigator.share) await navigator.share({title:'Digital ticket '+t.number,text:`Your ${t.tier} ticket${t.buyer?' for '+t.buyer:''} (${t.number}). See ticket`,url});
-        else if(navigator.clipboard&&navigator.clipboard.writeText) await navigator.clipboard.writeText(`Your ${t.tier} ticket (${t.number}). See ticket:\n`+url);
+        if(navigator.share) await navigator.share({title:'Digital ticket '+t.number,text:`Your ${t.tier} ticket${t.buyer?' for '+t.buyer:''} (${t.number}). Click to open ticket:`,url});
+        else if(navigator.clipboard&&navigator.clipboard.writeText) await navigator.clipboard.writeText(`Your ${t.tier} ticket (${t.number}). Click to open ticket:\n`+url);
         else{ alert('Sharing is unavailable in this browser. No ticket status changed.'); return; }
       }catch(e){ if(e&&e.name==='AbortError') return; alert('Could not complete the share action. No ticket status changed.'); return; }
       if(!confirm('Did you share/send this ticket successfully? OK = mark as Shared. Cancel = leave as Not shared.')) return;
