@@ -1223,6 +1223,30 @@ select 'OK - Gatekeeper database is fully installed' as status;
     </div>
   </section>
 
+  <section x-show="can('backup')" class="card border-2 border-sky-200 bg-sky-50/70 p-5 shadow-sm space-y-4" aria-labelledby="offline-pdf-heading">
+    <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+      <div>
+        <h3 id="offline-pdf-heading" class="text-base font-bold text-stone-900">Export All Tier PDFs (Offline Print)</h3>
+        <p class="mt-1 max-w-2xl text-sm leading-relaxed text-stone-600">Download existing tickets as A4 PDFs, five per sheet. Printed and unprinted tickets are included; exporting never changes ticket records or print status.</p>
+      </div>
+      <button class="btn-dark shrink-0 px-4 py-2.5 font-semibold" @click="exportAllTierPdfs()" :disabled="pdfExport.busy" aria-label="Download all ticket tiers as separate PDF files">
+        <span x-text="pdfExport.busy?'Preparing PDFs…':'Download All Tiers (Separate PDFs)'"></span>
+      </button>
+    </div>
+    <div class="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
+      <template x-for="tier in ['GEN','VIP','TABLE','COMP-GEN','COMP-VIP','SPECIAL_GUEST']" :key="tier">
+        <button class="flex min-h-12 items-center justify-between gap-3 rounded-lg border border-stone-300 bg-white px-3 py-2 text-left text-sm font-semibold text-stone-800 transition hover:border-sky-500 hover:bg-sky-50 disabled:cursor-wait disabled:opacity-60" @click="exportTierPdf(tier)" :disabled="pdfExport.busy" :aria-label="'Download all '+tierLabel(tier)+' tickets as a PDF'">
+          <span x-text="tierLabel(tier)+' — all tickets'"></span><span aria-hidden="true" class="font-mono text-sky-700">PDF ↓</span>
+        </button>
+      </template>
+    </div>
+    <div x-show="pdfExport.busy||pdfExport.status" x-cloak class="space-y-2" role="status" aria-live="polite">
+      <div class="h-2 overflow-hidden rounded-full bg-stone-200" aria-hidden="true"><div class="h-full rounded-full bg-sky-600 transition-[width] duration-200" :style="`width:${pdfExport.percent}%`"></div></div>
+      <p class="text-sm font-medium text-stone-700" x-text="pdfExport.status"></p>
+    </div>
+    <p class="text-xs leading-relaxed text-stone-500">Requires an online admin session to read the latest database records. PDF generation happens in this browser; no printed flag or activity history is written.</p>
+  </section>
+
   <!-- Staff Account Manager -->
   <div x-show="can('backup')" class="card bg-white shadow-sm border border-stone-200 p-6 rounded-xl space-y-4">
     <div class="flex items-center justify-between border-b border-stone-100 pb-3">
@@ -1584,7 +1608,7 @@ function app(){
     ticketRowLimit:100, historyRowLimit:100, designPushPromise:null,
     perSheet:(()=>{try{const v=parseInt(localStorage.getItem('qf_perSheet'),10);return v>=1&&v<=12?v:5;}catch(e){return 5;}})(), paper:(()=>{try{return localStorage.getItem('qf_paper')==='letter'?'letter':'A4';}catch(e){return 'A4';}})(), printHTML:'', drag:null,
     scanner:null, camError:'', result:null, locked:false, man:'',
-    impMode:'merge', impDesign:true, msg:'', msgOk:true,
+    impMode:'merge', impDesign:true, pdfExport:{busy:false,status:'',percent:0}, msg:'', msgOk:true,
   access:{GEN:'General admission',VIP:'VIP area access',TABLE:'TABLE seating',SPECIAL_GUEST:'Special guest admission'},
   serialDisplay(t){ const n=typeof t==='string'?t:String(t&&t.number||''); const m=n.match(/^(?:SPECIAL_GUEST|SG)-(\d+)$/i); return m?`SG-${m[1].padStart(4,'0')}`:n; },
   tierLabel(t){ const n=typeof t==='string'?t:String(t&&t.number||''), tier=typeof t==='string'?t:(t&&t.tier)||''; const comp=n.match(/^COMP-(GEN|VIP)-/)||tier.match(/^COMP-(GEN|VIP)$/); if(/^(?:SPECIAL_GUEST|SG)(?:-|$)/.test(n)||tier==='SPECIAL_GUEST') return 'SPECIAL GUEST'; return comp?`COMPLIMENTARY · ${comp[1]}`:({GEN:'GEN',VIP:'VIP',TABLE:'TABLE'}[tier]||tier); },
@@ -1972,7 +1996,7 @@ function app(){
       const c=d.querySelector('canvas');
       return qc[s]=c?c.toDataURL('image/png'):d.querySelector('img').src;
     },
-    ticketHTML(t,edit,fx){
+    ticketHTML(t,edit,fx,artOnly){
       const T=this.templateFor(t), E=T.el, sel=edit?this.selKey:null;
       const txt={organizer:T.eventOrganizer,title:T.eventTitle,subtitle:T.eventSub,date:T.eventDate,venue:T.eventVenue,tier:this.tierLabel(t),seat:t.tier==='TABLE'&&t.tableId?`TABLE ${t.tableId} · SEAT ${t.seatNo||''}`:'',name:'',serial:this.serialDisplay(t),check:t.code?`CHECK ${String(t.code).slice(0,6).toUpperCase()}`:'',contact:T.eventContact,terms:T.eventTerms};
       const shadow=fx&&T.shadow>0?`box-shadow:0 ${T.shadow*.25}px ${T.shadow*.7}px rgba(0,0,0,.45);`:'';
@@ -1983,12 +2007,13 @@ function app(){
       const tc=(T.tierColors||{})[this.tierBase(t)];
       if(tc&&/^#[0-9a-f]{6}$/i.test(tc)&&T.tierOp>0){ const f=Math.max(0,Math.min(100,+T.tierFrom||0)); h+=`<div style="position:absolute;inset:0;z-index:2;pointer-events:none;opacity:${T.tierOp};background:linear-gradient(90deg,${tc}00 ${Math.max(0,f-6)}%,${tc} ${f}%)"></div>`; }
       const stubSurface=tc&&/^#[0-9a-f]{6}$/i.test(tc)?tc:T.bgColor, stubGradient=T.gType==='linear'?`linear-gradient(${T.gAngle}deg,${T.g1},${T.g2})`:T.gType==='radial'?`radial-gradient(circle at 50% 40%,${T.g1},${T.g2})`:'none';
-      const stubNumber=this.serialDisplay(t), stubFont=Math.min(2.4,Math.max(.65,(100/ratio-8)/(Math.max(1,stubNumber.length)*.68)));
+      const stubNumber=artOnly?'':this.serialDisplay(t), stubFont=Math.min(2.4,Math.max(.65,(100/ratio-8)/(Math.max(1,stubNumber.length)*.68)));
       h+=`<div aria-label="Ticket number tear-off stub" style="position:absolute;left:0;top:0;width:20%;height:100%;z-index:20;display:flex;align-items:center;justify-content:center;background-color:${stubSurface};background-image:${stubGradient};color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.9);box-sizing:border-box;padding:2cqw 1cqw"><span style="font:700 ${stubFont.toFixed(2)}cqw ui-monospace,Menlo,Consolas,monospace;letter-spacing:.08em;white-space:nowrap;transform:rotate(-90deg);text-align:center">${this.esc(stubNumber)}</span></div><div aria-hidden="true" style="position:absolute;left:20%;top:0;bottom:0;border-left:.35cqw dashed rgba(255,255,255,.78);z-index:21;pointer-events:none"></div><div aria-hidden="true" style="position:absolute;left:19.45%;top:-1.2cqw;width:1.1cqw;height:2.4cqw;border-radius:50%;background:${T.bgColor};z-index:22;pointer-events:none"></div><div aria-hidden="true" style="position:absolute;left:19.45%;bottom:-1.2cqw;width:1.1cqw;height:2.4cqw;border-radius:50%;background:${T.bgColor};z-index:22;pointer-events:none"></div>`;
       const lum=x=>{ const n=parseInt(x.slice(1),16); return (.2126*((n>>16)&255)+.7152*((n>>8)&255)+.0722*(n&255))/255; };
       const light=!!(tc&&/^#[0-9a-f]{6}$/i.test(tc)&&T.tierOp>.4&&lum(tc)>.45), fromX=+T.tierFrom||0;
       T.order.forEach((k,i)=>{
         const c=E[k]; if(!c||!c.show) return;
+        if(artOnly&&['tier','seat','serial','check','qr'].includes(k)) return;
         const text=this.isText(k); if(text&&!txt[k]) return; if(k==='logo'&&!T.logo) return;
         const on=sel===k, ed=edit?`data-key="${k}" class="ed" `:'';
         const base=`position:absolute;left:${20+c.x*.8}%;top:${c.y}%;z-index:${i+2};touch-action:none;${on?'outline:2px solid #38bdf8;outline-offset:2px;':''}`;
@@ -2163,6 +2188,137 @@ function app(){
           }
         }
       },400); },250);
+    },
+
+    async loadPdfLibraries(){
+      const load=(src,ready)=>new Promise((resolve,reject)=>{
+        if(ready()) return resolve();
+        const script=document.createElement('script'); script.src=src; script.async=true;
+        script.onload=()=>ready()?resolve():reject(new Error('PDF library loaded without its browser API.'));
+        script.onerror=()=>reject(new Error('Could not load the PDF export library. Check your connection and try again.'));
+        document.head.appendChild(script);
+      });
+      await load('https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js',()=>typeof window.html2canvas==='function');
+      await load('https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.2/jspdf.umd.min.js',()=>!!(window.jspdf&&window.jspdf.jsPDF));
+      return {html2canvas:window.html2canvas,jsPDF:window.jspdf.jsPDF};
+    },
+    async fetchTicketsForPdf(tier){
+      if(!this.can('backup')) throw new Error('Only an authorized admin can export ticket PDFs.');
+      if(!sb||!navigator.onLine) throw new Error('Connect online to load the latest tickets from Supabase.');
+      const base=tier==='SPECIAL_GUEST'?'SPECIAL_GUEST':tier.replace('COMP-','');
+      const rows=[]; let from=0;
+      for(;;){
+        const result=await sb.from('tickets').select('*').eq('tier',base).order('number',{ascending:true}).range(from,from+999);
+        if(result.error) throw result.error;
+        const page=Array.isArray(result.data)?result.data:[];
+        rows.push(...page);
+        if(page.length<1000) break;
+        from+=1000;
+      }
+      return rows.map(row=>this.fromRow(row)).filter(ticket=>this.ticketVariant(ticket)===tier).sort((a,b)=>{
+        const serial=ticket=>Number((String(ticket.number).match(/(\d+)$/)||[])[1])||0;
+        return serial(a)-serial(b)||String(a.number).localeCompare(String(b.number));
+      });
+    },
+    async renderPdfArtwork(ticket,html2canvas){
+      const template=this.templateFor(ticket), ratio=Math.max(.25,Math.min(4,(template.aw||1)/(template.ah||1)));
+      await document.fonts?.ready;
+      const root=document.createElement('div');
+      root.style.cssText=`position:fixed;left:-10000px;top:0;width:1200px;height:${1200/ratio}px;overflow:hidden;pointer-events:none;`;
+      root.innerHTML=this.ticketHTML(ticket,false,false,true);
+      document.body.appendChild(root);
+      try{
+        await Promise.all(Array.from(root.querySelectorAll('img')).map(image=>image.complete?Promise.resolve():new Promise((resolve,reject)=>{ image.onload=resolve; image.onerror=()=>reject(new Error('A ticket artwork image could not be loaded.')); })));
+        const canvas=await html2canvas(root,{scale:1.5,useCORS:true,allowTaint:false,backgroundColor:null,logging:false});
+        return {image:canvas.toDataURL('image/jpeg',.82),template,ratio};
+      }finally{ root.remove(); }
+    },
+    drawPdfTicket(doc,ticket,artwork,x,y,width,height){
+      const T=artwork.template, elements=T.el, mmPerPt=25.4/72;
+      doc.addImage(artwork.image,'JPEG',x,y,width,height,`tier-art-${this.ticketVariant(ticket)}`,'FAST');
+      const color=(value)=>{ const hex=/^#[0-9a-f]{6}$/i.test(String(value||''))?String(value).slice(1):'000000'; return [parseInt(hex.slice(0,2),16),parseInt(hex.slice(2,4),16),parseInt(hex.slice(4,6),16)]; };
+      const fontFor=(font)=>font==='Monospace'?'courier':font==='Playfair Display'||font==='Cinzel'?'times':'helvetica';
+      const drawLabel=(key,value)=>{
+        const c=elements[key]; if(!c||!c.show||!value) return;
+        const pointSize=Math.max(5,(Number(c.size)||2.5)*width/100/mmPerPt), family=fontFor(c.font), weight=Number(c.weight)||500;
+        const px=x+(20+(Number(c.x)||0)*.8)*width/100, py=y+(Number(c.y)||0)*height/100+pointSize*mmPerPt*.82;
+        doc.setFont(family,weight>=700?'bold':'normal'); doc.setFontSize(pointSize); doc.setTextColor(...color(c.color));
+        const label=String(c.transform||'').includes('uppercase')?String(value).toUpperCase():String(value);
+        const align=c.align==='center'?'center':c.align==='right'?'right':'left';
+        doc.text(label,px,py,{align});
+      };
+      const serial=this.serialDisplay(ticket);
+      const stubFont=Math.min(12,Math.max(6,width*.08/mmPerPt));
+      doc.setFont('courier','bold'); doc.setFontSize(stubFont); doc.setTextColor(255,255,255);
+      doc.text(serial,x+width*.1,y+height*.5,{align:'center',angle:270});
+      doc.setDrawColor(255,255,255); doc.setLineWidth(.22); doc.setLineDashPattern([1,1],0); doc.line(x+width*.2,y,x+width*.2,y+height); doc.setLineDashPattern([],0);
+      drawLabel('tier',this.tierLabel(ticket));
+      if(ticket.tier==='TABLE'&&ticket.tableId) drawLabel('seat',`TABLE ${ticket.tableId} · SEAT ${ticket.seatNo||''}`);
+      drawLabel('serial',serial);
+      drawLabel('check',ticket.code?`CHECK ${String(ticket.code).slice(0,6).toUpperCase()}`:'');
+      const qr=elements.qr;
+      if(qr&&qr.show&&window.QRCode){
+        const payload=ticket.livePayload||`TKT|${ticket.number}|${ticket.code}`;
+        const node=document.createElement('div'), generator=new window.QRCode(node,{text:payload,width:300,height:300,correctLevel:window.QRCode.CorrectLevel.M}), matrix=generator._oQRCode;
+        if(matrix){
+          const qrX=x+(20+(Number(qr.x)||0)*.8)*width/100, qrY=y+(Number(qr.y)||0)*height/100;
+          const qrW=(Number(qr.size)||0)*.8*width/100, pad=1.2*width/100, side=qrW-pad*2, count=matrix.getModuleCount(), cell=side/count;
+          doc.setFillColor(255,255,255); doc.rect(qrX,qrY,qrW,qrW,'F'); doc.setFillColor(0,0,0);
+          for(let row=0;row<count;row++){
+            let col=0;
+            while(col<count){
+              if(!matrix.isDark(row,col)){ col++; continue; }
+              const start=col; while(col<count&&matrix.isDark(row,col)) col++;
+              doc.rect(qrX+pad+start*cell,qrY+pad+row*cell,(col-start)*cell,cell,'F');
+            }
+          }
+        }
+      }
+    },
+    async exportTierPdf(tier,batch=false,tierIndex=1,tierCount=1){
+      if(!batch&&this.pdfExport.busy) return false;
+      if(!this.can('backup')) return false;
+      if(!batch) this.pdfExport.busy=true;
+      const pause=()=>new Promise(resolve=>setTimeout(resolve,0));
+      try{
+        this.pdfExport.status=`Tier ${tierIndex}/${tierCount} • Reading existing tickets…`; this.pdfExport.percent=0;
+        const tickets=await this.fetchTicketsForPdf(tier);
+        if(!tickets.length){ this.pdfExport.status=`No ${this.tierLabel(tier)} tickets found.`; return false; }
+        const {html2canvas,jsPDF}=await this.loadPdfLibraries(), artwork=await this.renderPdfArtwork(tickets[0],html2canvas);
+        const doc=new jsPDF({orientation:'portrait',unit:'mm',format:'a4',compress:true});
+        const margin=10,gutter=3.5,perSheet=5,usableHeight=297-margin*2,slotHeight=(usableHeight-gutter*(perSheet-1))/perSheet;
+        const height=Math.min(slotHeight,190/artwork.ratio),width=height*artwork.ratio,sheets=Math.ceil(tickets.length/perSheet),left=(210-width)/2;
+        for(let index=0;index<tickets.length;index++){
+          if(index&&index%perSheet===0) doc.addPage('a4','portrait');
+          const sheet=Math.floor(index/perSheet)+1,slot=index%perSheet,top=margin+slot*(slotHeight+gutter);
+          this.pdfExport.status=`Tier ${tierIndex}/${tierCount} • Sheet ${sheet}/${sheets}`;
+          this.drawPdfTicket(doc,tickets[index],artwork,left,top,width,height);
+          if(index%perSheet===perSheet-1||index===tickets.length-1){ this.pdfExport.percent=Math.round(((sheet-1)/sheets+(slot+1)/(perSheet*sheets))*100); await pause(); }
+        }
+        doc.save(`${tier}-all-tickets.pdf`);
+        this.pdfExport.status=`Saved ${tier}-all-tickets.pdf · ${tickets.length} tickets · ${sheets} sheets`;
+        return true;
+      }catch(error){
+        this.pdfExport.status=`Export stopped: ${error.message||'PDF generation failed.'}`;
+        if(!batch) alert(this.pdfExport.status);
+        throw error;
+      }finally{ if(!batch) this.pdfExport.busy=false; }
+    },
+    async exportAllTierPdfs(){
+      if(this.pdfExport.busy||!this.can('backup')) return;
+      const tiers=['GEN','VIP','TABLE','COMP-GEN','COMP-VIP','SPECIAL_GUEST'];
+      this.pdfExport.busy=true; this.pdfExport.percent=0;
+      try{
+        for(let index=0;index<tiers.length;index++){
+          this.pdfExport.status=`Tier ${index+1}/${tiers.length} • Starting…`;
+          await this.exportTierPdf(tiers[index],true,index+1,tiers.length);
+          this.pdfExport.percent=Math.round((index+1)/tiers.length*100);
+          await new Promise(resolve=>setTimeout(resolve,180));
+        }
+        this.pdfExport.status='All tier PDF exports are complete.';
+      }catch(error){
+        alert(this.pdfExport.status||error.message||'PDF export failed.');
+      }finally{ this.pdfExport.busy=false; }
     },
 
     /* ---------- scanner ---------- */
