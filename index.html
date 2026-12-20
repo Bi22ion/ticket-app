@@ -503,11 +503,9 @@
       </select>
       <div class="flex gap-2 ml-auto flex-wrap justify-end">
         <button class="btn bg-sky-600 hover:bg-sky-700 text-white text-xs font-medium px-3 py-2" @click="shareSelected()" :disabled="!shareCount" x-text="shareCount?`Share Selected (${shareCount}/8)`:'Share Selected'"></button>
-        <select x-model="qView" class="inp !w-48 bg-white" aria-label="Ticket view"><option value="queue">Print queue (not shared / printed)</option><option value="all">All tickets (inventory)</option></select>
-        <span class="text-xs text-stone-500" x-show="qView==='queue'&&hiddenCount" x-text="hiddenCount+' shared/printed hidden'"></span>
-        <button x-show="qView==='queue'&&hiddenCount" class="btn bg-white hover:bg-stone-100 text-sky-700 text-xs font-medium px-3 py-2 underline" @click="qView='all'" x-text="'Show '+hiddenCount+' hidden tickets'"></button>
-        <button class="btn bg-white hover:bg-stone-100 text-stone-700 text-xs font-medium px-3 py-2" @click="filtered.slice(0,ticketRowLimit).filter(t=>printable(t)).forEach(t=>sel[t.number]=true)">Select Shown</button>
-        <button class="btn bg-white hover:bg-stone-100 text-stone-700 text-xs font-medium px-3 py-2" @click="filtered.filter(t=>printable(t)).forEach(t=>sel[t.number]=true)">Select Unprinted</button>
+        <select x-model="qView" class="inp !w-48 bg-white" aria-label="Ticket view"><option value="all">All tickets (including printed/shared)</option><option value="queue">Print queue (hide printed/shared)</option></select>
+        <button class="btn bg-white hover:bg-stone-100 text-stone-700 text-xs font-medium px-3 py-2" @click="selectFilteredTickets(true)">Select Shown</button>
+        <button class="btn bg-white hover:bg-stone-100 text-stone-700 text-xs font-medium px-3 py-2" @click="selectFilteredTickets(false,true)">Select Unprinted</button>
         <label class="sr-only" for="ticketSheetRange">Select sheets (e.g. 1, 3, 5-12)</label>
         <input id="ticketSheetRange" x-model="sheetRangeInput" class="inp !w-52 bg-white" placeholder="Select sheets (e.g. 1, 3, 5-12)" aria-label="Select sheets (e.g. 1, 3, 5-12)">
         <button class="btn bg-white hover:bg-stone-100 text-stone-700 text-xs font-medium px-3 py-2" @click="selectSheets('tickets',sheetRangeInput)">Select</button>
@@ -524,7 +522,7 @@
       <table class="w-full text-sm text-left border-collapse">
         <thead class="bg-stone-100/80 text-stone-600 font-semibold text-xs uppercase tracking-wider sticky top-0 z-10 backdrop-blur-sm border-b border-stone-200">
           <tr>
-            <th class="p-3 w-10 text-center"><input type="checkbox" @change="if($event.target.checked){ filtered.slice(0,ticketRowLimit).filter(t=>printable(t)).forEach(t=>sel[t.number]=true) } else { sel={} }" class="rounded border-stone-300"></th>
+            <th class="p-3 w-10 text-center"><input type="checkbox" @change="$event.target.checked?selectFilteredTickets(true):(sel={},reprintSel={})" aria-label="Select all shown tickets for printing or reprinting" class="rounded border-stone-300"></th>
             <th class="p-3">Serial Number</th>
             <th class="p-3">Tier</th>
             <th class="p-3">Attendee / Notes</th>
@@ -557,8 +555,8 @@
                 <div x-show="t.shared" class="text-sky-600 text-[11px] font-medium">Shared</div>
               </td>
               <td class="p-3 text-right whitespace-nowrap space-x-2">
-                <span x-show="t.shared" class="rounded bg-sky-100 px-2 py-1 text-[10px] font-bold text-sky-800">SHARED · LOCKED</span>
-                <button class="btn bg-white hover:bg-stone-100 text-xs font-medium px-2.5 py-1 border border-stone-300 shadow-2xs" @click="t.printed?reprint(t):printTickets([t])" :disabled="t.shared||(t.printed&&!can('backup'))" x-text="t.printed?'Reprint':'Print Single'">Print Single</button>
+                <span x-show="t.shared" class="rounded bg-sky-100 px-2 py-1 text-[10px] font-bold text-sky-800">SHARED</span>
+                <button class="btn bg-white hover:bg-stone-100 text-xs font-medium px-2.5 py-1 border border-stone-300 shadow-2xs" @click="(t.printed||t.shared)?reprint(t):printTickets([t])" :disabled="(t.printed||t.shared)&&(!can('backup')||t.status!=='Unused')" x-text="(t.printed||t.shared)?'Reprint':'Print Single'">Print Single</button>
                 <button class="btn bg-white hover:bg-sky-50 text-xs font-medium px-2.5 py-1 border border-sky-300 text-sky-700 shadow-2xs" title="Send ticket" @click="shareTicket(t)" :disabled="t.shared||t.status!=='Unused'">Share</button>
                 <button class="btn bg-white hover:bg-stone-100 text-xs font-medium px-2.5 py-1 border border-stone-300 shadow-2xs" @click="copyLink(t)" :disabled="t.shared||t.status!=='Unused'">Copy link</button>
                 <button x-show="can('backup')" class="text-stone-400 hover:text-rose-600 p-1 transition-colors" @click="remove(t)" aria-label="Delete ticket">✕</button>
@@ -1604,7 +1602,7 @@ function app(){
   return {
     tab:SESS?(SESS.role==='gatekeeper'?'gate':SESS.role==='producer'?'tickets':'design'):'design', user:SESS, guest:GUEST, request:REQUEST, buy:BUY, sell:SELL, bundle:BUNDLE_ROUTE, bundleItems:BUNDLE, bundleTickets:[], bundleBusy:false, bundleErr:'', bundleMessage:'', tableShareSel:{}, historyEvents:[], reprintSel:{}, sheetRangeInput:'', historySheetRangeInput:'', sheetSelectionNote:'', historySheetSelectionNote:'', bundleDistributed:{}, historyStorageKey:'gatekeeper.ticketActivity.v1', distributedStorageKey:'gatekeeper.bundleDistributed.v1', SALES, buyForm:{name:'',phone:'',qty:1}, buyErr:'', buyAgree:false, buyQty:{GEN:1,VIP:1,FULL:1,SEAT:1}, buyKinds:[{k:'GEN',title:'GEN',desc:'General admission',per:'per ticket',qtyLabel:'Tickets',max:10},{k:'VIP',title:'VIP',desc:'VIP area access',per:'per ticket',qtyLabel:'Tickets',max:10},{k:'FULL',title:'TABLE · Full table',desc:'A whole table of 8 seats for one buyer',per:'per table',qtyLabel:'Tables',max:10},{k:'SEAT',title:'TABLE · Shared seat',desc:'Individual seats on a shared table with other guests',per:'per seat',qtyLabel:'Seats',max:8}], gt:null, gErr:'', requestTiers:[{name:'GEN',price:50000},{name:'VIP',price:100000},{name:'TABLE',price:3000000}], requestTier:'GEN', trackerPrices:{GEN:50000,VIP:100000,TABLE:3000000}, requestForm:{name:'',phone:'',email:'',payment:'Mobile Money',paymentPhone:'',cardNumber:'',expiry:'',cvv:''}, requestBusy:false, requestMessage:'', requestOk:false, requestTicket:null, lu:'', lp:'', showPw:false, loginErr:'', loginBusy:false, staff:[], nu:'', np:'', nr:'gatekeeper', staffMsg:'', staffOk:true, appUrl:localStorage.getItem(AU)||'', cloud:'offline', cloudErr:'', designSyncStatus:'Local-only pending sync', designSavedAt:0, designRevision:'', pending:[], syncing:false, flushing:false, tickets:[], designProfiles:{standard:defaultTpl(),complimentary:defaultTpl(),specialGuest:defaultTpl()}, get tpl(){ return this.designProfiles[this.designProfileKey(this.pTier)]; }, set tpl(v){ this.designProfiles[this.designProfileKey(this.pTier)]=v; }, pTier:'VIP', pName:'Amina Nakato', dTab:'canvas', selKey:'title', view:'edit', guides:null, tilt:{rx:0,ry:0,gx:50,gy:50}, presets:PRESETS, fonts:FONTS,
     tablesMeta:[], tbl:{no:'',kind:'full',qty:1,buyer:''}, tblBusy:false, tblOpen:null, tblAll:false, tblShowAll:false,
-    gTier:'GEN', gQty:10, gName:'', busy:false, q:'', fTier:'', fStatus:'', qView:'queue', sel:{},
+    gTier:'GEN', gQty:10, gName:'', busy:false, q:'', fTier:'', fStatus:'', qView:'all', sel:{}, historyView:[],
     gState:'', gPayload:'', gSeconds:0, gTtlPercent:0, gOnline:true, gDevice:'', gTtl:30, gTimer:null, gHeartTimer:null, gRefreshTimer:null, gTokenTimer:null,
     ticketRowLimit:100, historyRowLimit:100, designPushPromise:null,
     perSheet:(()=>{try{const v=parseInt(localStorage.getItem('qf_perSheet'),10);return v>=1&&v<=12?v:5;}catch(e){return 5;}})(), paper:(()=>{try{return localStorage.getItem('qf_paper')==='letter'?'letter':'A4';}catch(e){return 'A4';}})(), printHTML:'', drag:null,
@@ -1633,6 +1631,7 @@ function app(){
       this.$watch('paper',v=>{ try{ localStorage.setItem('qf_paper',String(v)); }catch(e){} });
       try{ this.tickets=this.cleanTickets(JSON.parse(localStorage.getItem(DB)||'[]')); }catch(e){ this.tickets=[]; }
       try{ const savedHistory=JSON.parse(localStorage.getItem(this.historyStorageKey)||'[]'); this.historyEvents=Array.isArray(savedHistory)?savedHistory.filter(x=>x&&typeof x.number==='string'&&['Printed','Reprinted','Shared','Admin override','Distributed','Undo send'].includes(x.action)):[]; }catch(e){ this.historyEvents=[]; }
+      this.refreshTicketHistory();
       try{ this.bundleDistributed=JSON.parse(localStorage.getItem(this.distributedStorageKey)||'{}')||{}; }catch(e){ this.bundleDistributed={}; }
       try{
         const saved=JSON.parse(localStorage.getItem(DP)||'null');
@@ -1644,7 +1643,7 @@ function app(){
       }catch(e){}
       try{ const prices=JSON.parse(localStorage.getItem('qf_trackerPrices')||'null'); if(prices&&typeof prices==='object') for(const tier of ['GEN','VIP','TABLE']) if(Number.isFinite(Number(prices[tier]))&&Number(prices[tier])>=0) this.trackerPrices[tier]=Number(prices[tier]); }catch(e){}
       this.$watch('trackerPrices',v=>this.save('qf_trackerPrices',v));
-      this.$watch('tickets',v=>this.save(DB,v));
+      this.$watch('tickets',v=>{ this.save(DB,v); this.refreshTicketHistory(); });
       this.$watch('tpl',v=>{ if(this.guest||quiet) return; this.designChanged(); });
       this.$watch('tab',v=>{ if(!this.user) return; if(!this.can(v)){ this.tab=this.tabs[0][0]; return; } if(v!=='design'&&localStorage.getItem(DD)==='1'){ clearTimeout(dt); this.pushDesign(); } v==='gate'?this.$nextTick(()=>this.startScan()):this.stopScan(); });
       try{ this.pending=JSON.parse(localStorage.getItem(PQ)||'[]'); }catch(e){}
@@ -1893,11 +1892,18 @@ function app(){
         const list=await this.sellResolve(); if(list.length) this.printTickets(list);
       } finally { s.busy=false; }
     },
+    selectFilteredTickets(shownOnly=true,unprintedOnly=false){
+      const source=shownOnly?this.filtered.slice(0,this.ticketRowLimit):this.filtered;
+      source.forEach(ticket=>{
+        if(this.printable(ticket)){ this.sel[ticket.number]=true; delete this.reprintSel[ticket.number]; }
+        else if(!unprintedOnly&&this.reprintableTicket(ticket)&&this.can('backup')){ this.reprintSel[ticket.number]=true; delete this.sel[ticket.number]; }
+      });
+    },
     printable(t){ return !!t&&!t.shared&&!t.printed&&t.status==='Unused'; },
     get skippedCount(){ return this.tickets.filter(t=>this.sel[t.number]&&!this.printable(t)).length; },
     dropSkipped(){ this.tickets.forEach(t=>{ if(this.sel[t.number]&&!this.printable(t)) delete this.sel[t.number]; }); },
     get reprintSelCount(){ return this.tickets.filter(t=>this.reprintSel[t.number]&&this.reprintableTicket(t)).length; },
-    reprintableTicket(ticket){ return !!(ticket&&ticket.printed&&!ticket.shared&&ticket.status==='Unused'); },
+    reprintableTicket(ticket){ return !!(ticket&&(ticket.printed||ticket.shared)&&ticket.status==='Unused'); },
     historyReprintable(item){ const ticket=item&&item.ticket&&this.tickets.find(t=>t.number===item.number); return !!(item&&item.action==='Printed'&&this.reprintableTicket(ticket)); },
     selectSheets(target,raw){
       const history=target==='history', source=history?this.ticketHistory:this.filtered, size=Math.max(1,Number(this.layout.n)||5), indexes=new Set(), ranges=[]; let parsedAny=false;
@@ -1930,7 +1936,8 @@ function app(){
       return {n,cols,rows,w,h,L:[cols,w],text:`Layout: ${n} per page, ${cols} column${cols>1?'s':''} x ${rows} row${rows>1?'s':''}, each ticket about ${w} x ${h} mm`};
     },
     get hiddenCount(){ return this.tickets.filter(t=>t&&(t.shared||t.printed)&&!['COMP-GEN','COMP-VIP'].includes(this.ticketVariant(t))).length; },
-    get ticketHistory(){
+    get ticketHistory(){ return this.historyView; },
+    refreshTicketHistory(){
       const events=[...this.historyEvents], seenPrinted=new Set(), seenShared=new Set();
       for(const event of events){
         if(event.action==='Printed') seenPrinted.add(event.number);
@@ -1940,12 +1947,12 @@ function app(){
         if(ticket.printed&&!seenPrinted.has(ticket.number)) events.push({number:ticket.number,tier:ticket.tier,action:'Printed',at:ticket.printedAt||'',ticket});
         if(ticket.shared&&!seenShared.has(ticket.number)) events.push({number:ticket.number,tier:ticket.tier,action:'Shared',at:ticket.sharedAt||ticket.tokenUpdatedAt||'',ticket});
       });
-      return events.sort((a,b)=>String(b.at).localeCompare(String(a.at)));
+      this.historyView=events.sort((a,b)=>String(b.at).localeCompare(String(a.at)));
     },
     recordActivity(ticket,action,note=''){
       if(!ticket||!ticket.number) return;
       const item={number:ticket.number,tier:ticket.tier,action,at:new Date().toISOString(),note,ticket};
-      this.historyEvents.unshift(item); this.historyEvents=this.historyEvents.slice(0,1000); this.save(this.historyStorageKey,this.historyEvents);
+      this.historyEvents.unshift(item); this.historyEvents=this.historyEvents.slice(0,1000); this.save(this.historyStorageKey,this.historyEvents); this.refreshTicketHistory();
       if(sb&&navigator.onLine){ sb.from('ticket_activity_history').insert({ticket_number:item.number,tier:item.tier,action:item.action,created_at:item.at,note:item.note}).then(()=>{}).catch(()=>{}); }
     },
     get selCount(){ return this.tickets.filter(t=>this.sel[t.number]&&this.printable(t)).length; },
@@ -2173,20 +2180,20 @@ function app(){
     reprint(t){
       if(!this.can('backup')||!t||!t.number) return;
       const ticket=this.tickets.find(x=>x.number===t.number);
-      if(!ticket||!ticket.printed||ticket.shared||ticket.status!=='Unused') return;
+      if(!ticket||(!ticket.printed&&!ticket.shared)||ticket.status!=='Unused') return;
       if(confirm('Re-printing keeps the exact same serial number and QR code. Only use this for damaged, misprinted, or unprinted sheets.')) this.printTickets([ticket],true);
     },
     reprintSelected(){
       if(!this.can('backup')) return;
       const seen=new Set(), list=this.tickets.filter(t=>{
-        if(!this.reprintSel[t.number]||seen.has(t.number)||!t.printed||t.shared||t.status!=='Unused') return false;
+        if(!this.reprintSel[t.number]||seen.has(t.number)||(!t.printed&&!t.shared)||t.status!=='Unused') return false;
         seen.add(t.number); return true;
       });
       if(!list.length||!confirm('Re-printing keeps the exact same serial number and QR code. Only use this for damaged, misprinted, or unprinted sheets.')) return;
       this.printTickets(list,true);
     },
     printTickets(list,force){
-      list=list.filter(t=>t.status==='Unused'&&!t.shared&&(force?!!t.printed:!t.printed));
+      list=list.filter(t=>t.status==='Unused'&&(force?!!(t.printed||t.shared):!t.printed&&!t.shared));
       if(!list.length||!(force?this.can('backup'):this.can('tickets'))) return;
       const ratio=Math.min(...list.map(t=>{ const T=this.templateFor(t); return Math.max(.25,Math.min(4,(T.aw||1)/(T.ah||1))); })), {n,L}=this.layoutForRatio(ratio);
       let h='';
