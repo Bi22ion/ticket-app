@@ -2247,7 +2247,7 @@ function app(){
           if(image.decode) await image.decode();
         }));
         const canvas=await html2canvas(root,{scale:1.25,useCORS:true,allowTaint:false,backgroundColor:'#ffffff',logging:false});
-        return {image:canvas.toDataURL('image/jpeg',.95),ratio};
+        return {image:canvas.toDataURL('image/png'),ratio};
       }finally{ root.remove(); }
     },
 
@@ -2269,7 +2269,7 @@ function app(){
           const sheet=Math.floor(index/perSheet)+1,slot=index%perSheet,top=margin+slot*(slotHeight+gutter);
           const height=Math.min(slotHeight,190/artwork.ratio),width=height*artwork.ratio,left=(210-width)/2;
           this.pdfExport.status=`Tier ${tierIndex}/${tierCount} • Sheet ${sheet}/${sheets} • Ticket ${index+1}/${tickets.length}`;
-          doc.addImage(artwork.image,'JPEG',left,top,width,height,undefined,'FAST');
+          doc.addImage(artwork.image,'PNG',left,top,width,height,undefined,'FAST');
           if(index%perSheet===perSheet-1||index===tickets.length-1){ this.pdfExport.percent=Math.round(((sheet-1)/sheets+(slot+1)/(perSheet*sheets))*100); await pause(); }
         }
         doc.save(`${tier}-all-tickets.pdf`);
