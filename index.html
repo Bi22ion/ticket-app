@@ -345,6 +345,7 @@
       <div class="card !p-3 shadow-sm hover:shadow transition-shadow">
         <div class="text-2xl font-bold text-stone-800" x-text="s.v"></div>
         <div class="text-xs text-stone-500 font-medium uppercase tracking-wider mt-0.5" x-text="s.l"></div>
+        <div x-show="s.d" class="mt-1 text-[11px] text-stone-400" x-text="s.d"></div>
       </div>
     </template>
   </div>
@@ -1611,9 +1612,9 @@ function app(){
     impMode:'merge', impDesign:true, pdfExport:{busy:false,status:'',percent:0}, msg:'', msgOk:true,
   access:{GEN:'General admission',VIP:'VIP area access',TABLE:'TABLE seating',SPECIAL_GUEST:'Special guest admission'},
   serialDisplay(t){ const n=typeof t==='string'?t:String(t&&t.number||''); const m=n.match(/^(?:SPECIAL_GUEST|SG)-(\d+)$/i); return m?`SG-${m[1].padStart(4,'0')}`:n; },
-  tierLabel(t){ const n=typeof t==='string'?t:String(t&&t.number||''), tier=typeof t==='string'?t:(t&&t.tier)||''; const comp=n.match(/^COMP-(GEN|VIP)-/)||tier.match(/^COMP-(GEN|VIP)$/); if(/^(?:SPECIAL_GUEST|SG)(?:-|$)/.test(n)||tier==='SPECIAL_GUEST') return 'SPECIAL GUEST'; return comp?`COMPLIMENTARY · ${comp[1]}`:({GEN:'GEN',VIP:'VIP',TABLE:'TABLE'}[tier]||tier); },
-  tierBase(t){ const n=typeof t==='string'?t:String(t&&t.number||''), tier=typeof t==='string'?t:(t&&t.tier)||''; if(/^(?:SPECIAL_GUEST|SG)(?:-|$)/.test(n)||tier==='SPECIAL_GUEST') return 'SPECIAL_GUEST'; const comp=n.match(/^COMP-(GEN|VIP)-/)||tier.match(/^COMP-(GEN|VIP)$/); return comp?comp[1]:tier; },
-  ticketVariant(t){ const tier=typeof t==='string'?t:(t&&t.tier)||'',number=typeof t==='string'?t:String(t&&t.number||''); if(/^(?:SPECIAL_GUEST|SG)(?:-|$)/.test(number)||tier==='SPECIAL_GUEST') return 'SPECIAL_GUEST'; return /^COMP-(GEN|VIP)-/.test(number)?`COMP-${t.tier}`:/^COMP-(GEN|VIP)$/.test(tier)?tier:tier; },
+  tierLabel(t){ const n=typeof t==='string'?t:String(t&&t.number||''), variant=this.ticketVariant(t); if(variant==='SPECIAL_GUEST') return 'SPECIAL GUEST'; if(variant==='COMP-GEN'||variant==='COMP-VIP') return `COMPLIMENTARY · ${variant.slice(5)}`; return ({GEN:'GEN',VIP:'VIP',TABLE:'TABLE'}[variant]||variant); },
+  tierBase(t){ const variant=this.ticketVariant(t); return variant.startsWith('COMP-')?variant.slice(5):variant; },
+  ticketVariant(t){ const rawTier=typeof t==='string'?t:(t&&t.tier)||'', tier=String(rawTier).toUpperCase().replace(/_/g,'-'), number=typeof t==='string'?t:String(t&&t.number||''); if(/^(?:SPECIAL-GUEST|SG)(?:-|$)/.test(number.toUpperCase())||tier==='SPECIAL-GUEST'||tier==='SG') return 'SPECIAL_GUEST'; const compTier=tier.match(/^(?:COMP|COMPLIMENTARY)-(GEN|VIP)$/), compNumber=number.toUpperCase().match(/^COMP-(GEN|VIP)-/); return compTier?`COMP-${compTier[1]}`:compNumber?`COMP-${compNumber[1]}`:tier; },
   designProfileKey(tier){ return tier==='SPECIAL_GUEST'?'specialGuest':String(tier||'').startsWith('COMP-')?'complimentary':'standard'; },
     templateFor(t){ return this.designProfiles[this.designProfileKey(this.ticketVariant(t))]||this.tpl; },
     applyDesignData(data){
@@ -1928,7 +1929,7 @@ function app(){
         w=Math.floor(Math.min(mw,mh*ratio)), h=Math.round(w/ratio);
       return {n,cols,rows,w,h,L:[cols,w],text:`Layout: ${n} per page, ${cols} column${cols>1?'s':''} x ${rows} row${rows>1?'s':''}, each ticket about ${w} x ${h} mm`};
     },
-    get hiddenCount(){ return this.tickets.filter(t=>t&&(t.shared||t.printed)).length; },
+    get hiddenCount(){ return this.tickets.filter(t=>t&&(t.shared||t.printed)&&!['COMP-GEN','COMP-VIP'].includes(this.ticketVariant(t))).length; },
     get ticketHistory(){
       const events=[...this.historyEvents], seenPrinted=new Set(), seenShared=new Set();
       for(const event of events){
@@ -1952,7 +1953,7 @@ function app(){
       const q=String(this.q||'').trim().toLowerCase(), seen=new Set();
       return (Array.isArray(this.tickets)?this.tickets:[]).filter(t=>{
         if(!t||!this.validNumber(t.number)||seen.has(t.number)) return false; seen.add(t.number);
-        if(this.qView==='queue'&&(t.shared||t.printed)) return false;
+        if(this.qView==='queue'&&(t.shared||t.printed)&&!['COMP-GEN','COMP-VIP'].includes(this.ticketVariant(t))) return false;
         return (!this.fTier||this.ticketVariant(t)===this.fTier)
           &&(!this.fStatus||(this.fStatus==='Unprinted'?(!t.printed&&!t.shared):t.status===this.fStatus))
           &&(!q||(t.number+' '+(t.buyer||'')+' '+(t.code||'')+(t.tableId?` table ${t.tableId} seat ${t.seatNo}`:'')).toLowerCase().includes(q));
@@ -1982,11 +1983,21 @@ function app(){
     },
     formatTrackerMoney(value){ return 'UGX '+Math.round(Number(value)||0).toLocaleString(); },
     get statCards(){
-      const T=this.tickets, U=T.filter(t=>t.status==='Used'), special=this.specialGuestStats;
-      const by=k=>`${U.filter(t=>this.tierBase(t)===k).length}/${T.filter(t=>this.tierBase(t)===k).length}`;
-      return [{l:'Generated',v:T.length},{l:'Scanned',v:U.length},{l:'Unused',v:T.length-U.length},
-        {l:'GEN IN/TOTAL',v:by('GEN')},{l:'VIP IN/TOTAL',v:by('VIP')},{l:'TABLE IN/TOTAL',v:by('TABLE')},
-        {l:'SPECIAL GUEST',v:`${special.scanned}/${special.issued} in · ${special.remaining}/80 left`}];
+      const T=Array.isArray(this.tickets)?this.tickets:[], U=T.filter(t=>t.status==='Used'), special=this.specialGuestStats;
+      const count=variant=>T.filter(t=>this.ticketVariant(t)===variant).length;
+      const category=base=>T.filter(t=>this.tierBase(t)===base).length;
+      return [
+        {l:'Generated',v:T.length,d:'of 4,000 target'},
+        {l:'GEN category',v:category('GEN'),d:'of 2,650 target'},
+        {l:'GEN base',v:count('GEN'),d:'of 2,580 target'},
+        {l:'Complimentary GEN',v:count('COMP-GEN'),d:'of 70 target'},
+        {l:'VIP category',v:category('VIP'),d:'of 1,030 target'},
+        {l:'VIP base',v:count('VIP'),d:'of 1,000 target'},
+        {l:'Complimentary VIP',v:count('COMP-VIP'),d:'of 30 target'},
+        {l:'Scanned',v:U.length},{l:'Unused',v:T.length-U.length},
+        {l:'TABLE',v:category('TABLE'),d:'of 240 target'},
+        {l:'SPECIAL GUEST',v:`${special.scanned}/${special.issued} in · ${special.remaining}/80 left`}
+      ];
     },
 
     /* ---------- design studio ---------- */
@@ -2212,9 +2223,10 @@ function app(){
       if(!this.can('backup')) throw new Error('Only an authorized admin can export ticket PDFs.');
       if(!sb||!navigator.onLine) throw new Error('Connect online to load the latest tickets from Supabase.');
       const base=tier==='SPECIAL_GUEST'?'SPECIAL_GUEST':tier.replace('COMP-','');
+      const dbTiers=tier.startsWith('COMP-')?[base,`COMP_${base}`,`COMPLIMENTARY_${base}`,`COMP-${base}`]:[base];
       const rows=[]; let from=0;
       for(;;){
-        const result=await sb.from('tickets').select('*').eq('tier',base).order('number',{ascending:true}).range(from,from+999);
+        const result=await sb.from('tickets').select('*').in('tier',dbTiers).order('number',{ascending:true}).range(from,from+999);
         if(result.error) throw result.error;
         const page=Array.isArray(result.data)?result.data:[];
         rows.push(...page);
