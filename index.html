@@ -1569,8 +1569,8 @@ function app(){
       subtitle:T0('Subtitle',5,32,2.8,'#e9b949',700,'Playfair Display'),
       date:T0('Date',5,52,3.4,'#ffffff',700,'Montserrat'),
       venue:T0('Venue',5,61,3,'#f1e0b4',500,'Montserrat'),
-      tier:T0('Ticket type',5,73,6,'#e9b949',900,'Cinzel',{transform:'uppercase'}),
-      seat:T0('TABLE & SEAT',38,76,3.4,'#ffffff',700,'Montserrat',{transform:'uppercase'}),
+  tier:T0('Ticket type',70,58,2.2,'#e9b949',900,'Cinzel',{transform:'uppercase'}),
+  seat:T0('TABLE & SEAT',70,63,1.7,'#ffffff',700,'Montserrat',{transform:'uppercase'}),
       name:T0('Internal note (never printed)',5,62,5,'#ffffff',500,'Inter',{show:false}),
       serial:T0('Serial number',70,67,2.6,'#ffffff',500,'Monospace'),
       check:T0('Check code',70,73,2.2,'#e9b949',700,'Monospace'),
@@ -1656,11 +1656,17 @@ function app(){
     mergeTpl(t){
       const d=defaultTpl();
       for(const k in d) if(k!=='el'&&k!=='order'&&t[k]!==undefined) d[k]=k==='tierColors'&&t[k]&&typeof t[k]==='object'?{...d[k],...t[k]}:t[k];
-      for(const k in d.el) if(t.el&&t.el[k]){
-        Object.assign(d.el[k],t.el[k]); const w=d.el[k].weight;
-        if(w!==undefined) d.el[k].weight=w>=800?900:w>=600?700:w>=400?500:300;
-      }
-      if(Array.isArray(t.order)&&d.order.every(k=>t.order.includes(k))) d.order=t.order.filter(k=>d.el[k]);
+  for(const k in d.el) if(t.el&&t.el[k]){
+  Object.assign(d.el[k],t.el[k]); const w=d.el[k].weight;
+  if(w!==undefined) d.el[k].weight=w>=800?900:w>=600?700:w>=400?500:300;
+  }
+  if(d.eventTitle==='Legacy of a Queen'&&d.eventOrganizer==='Queens Events presents'){
+  if(d.el.tier.x===5&&d.el.tier.y===73&&d.el.tier.size===6) Object.assign(d.el.tier,{x:70,y:58,size:2.2});
+  if(d.el.seat.x===38&&d.el.seat.y===76&&d.el.seat.size===3.4) Object.assign(d.el.seat,{x:70,y:63,size:1.7});
+  if(d.el.serial.x===70&&d.el.serial.y===67&&d.el.serial.size===2.6) Object.assign(d.el.serial,{x:70,y:69,size:2});
+  if(d.el.check.x===70&&d.el.check.y===73&&d.el.check.size===2.2) Object.assign(d.el.check,{x:70,y:75,size:1.7});
+  }
+  if(Array.isArray(t.order)&&d.order.every(k=>t.order.includes(k))) d.order=t.order.filter(k=>d.el[k]);
       const prev={GEN:'#1d4f91',VIP:'#5c4108',TABLE:'#0f5a3c'};
       if(d.tierColors&&Object.keys(prev).every(k=>String(d.tierColors[k]||'').toLowerCase()===prev[k])) d.tierColors={GEN:'#C0C0C0',VIP:'#D4AF37',TABLE:'#0F2E22',SPECIAL_GUEST:'#2563EB'};
       return d; },
@@ -2220,61 +2226,31 @@ function app(){
         return serial(a)-serial(b)||String(a.number).localeCompare(String(b.number));
       });
     },
-    async renderPdfArtwork(ticket,html2canvas){
+    async renderPdfTicket(ticket,html2canvas){
+      if(!ticket||!ticket.number||!ticket.code) throw new Error('A ticket is missing its serial or verification code.');
+      if(ticket.tier==='TABLE'&&((ticket.tableId==null)!==(ticket.seatNo==null))) throw new Error('A table ticket is missing its table or seat assignment.');
       const template=this.templateFor(ticket), ratio=Math.max(.25,Math.min(4,(template.aw||1)/(template.ah||1)));
+      const token=ticket.shared&&ticket.activeToken?ticket.activeToken:ticket.code;
+      const payload=ticket.livePayload||`TKT|${ticket.number}|${token}`;
+      const parts=String(payload).split('|');
+      if(parts[0]!=='TKT'||String(parts[1]||'').toUpperCase()!==String(ticket.number).toUpperCase()||!parts[2]) throw new Error(`The QR payload does not match ${ticket.number}.`);
+      if(ticket.shared&&ticket.activeToken&&parts[2]!==ticket.activeToken) throw new Error(`The shared QR token does not match ${ticket.number}.`);
       await document.fonts?.ready;
       const root=document.createElement('div');
       root.style.cssText=`position:fixed;left:-10000px;top:0;width:1200px;height:${1200/ratio}px;overflow:hidden;pointer-events:none;`;
-      root.innerHTML=this.ticketHTML(ticket,false,false,true);
+      root.innerHTML=this.ticketHTML({...ticket,livePayload:payload},false);
       document.body.appendChild(root);
       try{
-        await Promise.all(Array.from(root.querySelectorAll('img')).map(image=>image.complete?Promise.resolve():new Promise((resolve,reject)=>{ image.onload=resolve; image.onerror=()=>reject(new Error('A ticket artwork image could not be loaded.')); })));
-        const canvas=await html2canvas(root,{scale:1.5,useCORS:true,allowTaint:false,backgroundColor:null,logging:false});
-        return {image:canvas.toDataURL('image/jpeg',.82),template,ratio};
+        await Promise.all(Array.from(root.querySelectorAll('img')).map(async image=>{
+          if(!image.complete) await new Promise((resolve,reject)=>{ image.onload=resolve; image.onerror=()=>reject(new Error('A ticket image could not be loaded.')); });
+          if(!image.naturalWidth) throw new Error('A ticket image could not be loaded.');
+          if(image.decode) await image.decode();
+        }));
+        const canvas=await html2canvas(root,{scale:1.25,useCORS:true,allowTaint:false,backgroundColor:'#ffffff',logging:false});
+        return {image:canvas.toDataURL('image/jpeg',.95),ratio};
       }finally{ root.remove(); }
     },
-    drawPdfTicket(doc,ticket,artwork,x,y,width,height){
-      const T=artwork.template, elements=T.el, mmPerPt=25.4/72;
-      doc.addImage(artwork.image,'JPEG',x,y,width,height,`tier-art-${this.ticketVariant(ticket)}`,'FAST');
-      const color=(value)=>{ const hex=/^#[0-9a-f]{6}$/i.test(String(value||''))?String(value).slice(1):'000000'; return [parseInt(hex.slice(0,2),16),parseInt(hex.slice(2,4),16),parseInt(hex.slice(4,6),16)]; };
-      const fontFor=(font)=>font==='Monospace'?'courier':font==='Playfair Display'||font==='Cinzel'?'times':'helvetica';
-      const drawLabel=(key,value)=>{
-        const c=elements[key]; if(!c||!c.show||!value) return;
-        const pointSize=Math.max(5,(Number(c.size)||2.5)*width/100/mmPerPt), family=fontFor(c.font), weight=Number(c.weight)||500;
-        const px=x+(20+(Number(c.x)||0)*.8)*width/100, py=y+(Number(c.y)||0)*height/100+pointSize*mmPerPt*.82;
-        doc.setFont(family,weight>=700?'bold':'normal'); doc.setFontSize(pointSize); doc.setTextColor(...color(c.color));
-        const label=String(c.transform||'').includes('uppercase')?String(value).toUpperCase():String(value);
-        const align=c.align==='center'?'center':c.align==='right'?'right':'left';
-        doc.text(label,px,py,{align});
-      };
-      const serial=this.serialDisplay(ticket);
-      const stubFont=Math.min(12,Math.max(6,width*.08/mmPerPt));
-      doc.setFont('courier','bold'); doc.setFontSize(stubFont); doc.setTextColor(255,255,255);
-      doc.text(serial,x+width*.1,y+height*.5,{align:'center',angle:270});
-      doc.setDrawColor(255,255,255); doc.setLineWidth(.22); doc.setLineDashPattern([1,1],0); doc.line(x+width*.2,y,x+width*.2,y+height); doc.setLineDashPattern([],0);
-      drawLabel('tier',this.tierLabel(ticket));
-      if(ticket.tier==='TABLE'&&ticket.tableId) drawLabel('seat',`TABLE ${ticket.tableId} · SEAT ${ticket.seatNo||''}`);
-      drawLabel('serial',serial);
-      drawLabel('check',ticket.code?`CHECK ${String(ticket.code).slice(0,6).toUpperCase()}`:'');
-      const qr=elements.qr;
-      if(qr&&qr.show&&window.QRCode){
-        const payload=ticket.livePayload||`TKT|${ticket.number}|${ticket.code}`;
-        const node=document.createElement('div'), generator=new window.QRCode(node,{text:payload,width:300,height:300,correctLevel:window.QRCode.CorrectLevel.M}), matrix=generator._oQRCode;
-        if(matrix){
-          const qrX=x+(20+(Number(qr.x)||0)*.8)*width/100, qrY=y+(Number(qr.y)||0)*height/100;
-          const qrW=(Number(qr.size)||0)*.8*width/100, pad=1.2*width/100, side=qrW-pad*2, count=matrix.getModuleCount(), cell=side/count;
-          doc.setFillColor(255,255,255); doc.rect(qrX,qrY,qrW,qrW,'F'); doc.setFillColor(0,0,0);
-          for(let row=0;row<count;row++){
-            let col=0;
-            while(col<count){
-              if(!matrix.isDark(row,col)){ col++; continue; }
-              const start=col; while(col<count&&matrix.isDark(row,col)) col++;
-              doc.rect(qrX+pad+start*cell,qrY+pad+row*cell,(col-start)*cell,cell,'F');
-            }
-          }
-        }
-      }
-    },
+
     async exportTierPdf(tier,batch=false,tierIndex=1,tierCount=1){
       if(!batch&&this.pdfExport.busy) return false;
       if(!this.can('backup')) return false;
@@ -2284,15 +2260,16 @@ function app(){
         this.pdfExport.status=`Tier ${tierIndex}/${tierCount} • Reading existing tickets…`; this.pdfExport.percent=0;
         const tickets=await this.fetchTicketsForPdf(tier);
         if(!tickets.length){ this.pdfExport.status=`No ${this.tierLabel(tier)} tickets found.`; return false; }
-        const {html2canvas,jsPDF}=await this.loadPdfLibraries(), artwork=await this.renderPdfArtwork(tickets[0],html2canvas);
+        const {html2canvas,jsPDF}=await this.loadPdfLibraries();
         const doc=new jsPDF({orientation:'portrait',unit:'mm',format:'a4',compress:true});
-        const margin=10,gutter=3.5,perSheet=5,usableHeight=297-margin*2,slotHeight=(usableHeight-gutter*(perSheet-1))/perSheet;
-        const height=Math.min(slotHeight,190/artwork.ratio),width=height*artwork.ratio,sheets=Math.ceil(tickets.length/perSheet),left=(210-width)/2;
+        const margin=10,gutter=3.5,perSheet=5,usableHeight=297-margin*2,slotHeight=(usableHeight-gutter*(perSheet-1))/perSheet,sheets=Math.ceil(tickets.length/perSheet);
         for(let index=0;index<tickets.length;index++){
+          const ticket=tickets[index],artwork=await this.renderPdfTicket(ticket,html2canvas);
           if(index&&index%perSheet===0) doc.addPage('a4','portrait');
           const sheet=Math.floor(index/perSheet)+1,slot=index%perSheet,top=margin+slot*(slotHeight+gutter);
-          this.pdfExport.status=`Tier ${tierIndex}/${tierCount} • Sheet ${sheet}/${sheets}`;
-          this.drawPdfTicket(doc,tickets[index],artwork,left,top,width,height);
+          const height=Math.min(slotHeight,190/artwork.ratio),width=height*artwork.ratio,left=(210-width)/2;
+          this.pdfExport.status=`Tier ${tierIndex}/${tierCount} • Sheet ${sheet}/${sheets} • Ticket ${index+1}/${tickets.length}`;
+          doc.addImage(artwork.image,'JPEG',left,top,width,height,undefined,'FAST');
           if(index%perSheet===perSheet-1||index===tickets.length-1){ this.pdfExport.percent=Math.round(((sheet-1)/sheets+(slot+1)/(perSheet*sheets))*100); await pause(); }
         }
         doc.save(`${tier}-all-tickets.pdf`);
